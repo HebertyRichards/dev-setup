@@ -1,75 +1,136 @@
 # dev-setup
 
-Ambiente de desenvolvimento local que espelha a hospedagem da Hostinger, com um script para Windows e outro para Linux.
-
-| Componente | Versão | Por quê |
-|---|---|---|
-| PHP + Composer | 8.4 (padrão), com mínimo corrigido | Sem as falhas CVE-2026-109618/109619 ([aviso do NCSC](https://www.ncsc.gov.uk/news/critical-security-issue-affecting-php)) |
-| Node.js | 22, 24 e 26 via nvm (padrão **24**) | A Hostinger lista no máximo a 24 para apps Node |
-| pnpm | standalone (última, hoje 12.x) | Substitui o npm e vale para todas as versões do Node |
-| MariaDB | da distro / winget | Compatível com o MySQL da Hostinger |
-
-Versões mínimas aceitas do PHP (o script para com erro abaixo disso): **8.2.35, 8.3.36, 8.4.27, 8.5.12**.
-
-## Arquivos
-
-| Arquivo | Para quê |
-|---|---|
-| `setup-windows.bat` | Ponto de entrada no Windows: pede admin (UAC) e chama o `.ps1` |
-| `setup-windows.ps1` | Faz a instalação no Windows |
-| `setup-linux.sh` | Faz a instalação no Linux |
-| `.gitattributes` | Mantém o `.sh` com quebra de linha LF (com CRLF ele não roda no Linux) |
+> **Em resumo:** este projeto prepara o seu computador para rodar sites e sistemas do jeito que eles rodam na Hostinger. Você roda **um arquivo**, ele instala tudo sozinho e, no final, mostra o que foi feito. Não precisa ser programador para usar.
 
 ---
 
-## Windows
+## Índice
+1. [O que é isso? (panorama)](#1-o-que-é-isso-panorama)
+2. [As peças, explicadas sem jargão](#2-as-peças-explicadas-sem-jargão)
+3. [Antes de começar](#3-antes-de-começar)
+4. [Passo 1: baixar o projeto (clonar)](#4-passo-1-baixar-o-projeto-clonar)
+5. [Passo 2: rodar no Windows](#5-passo-2-rodar-no-windows)
+6. [Passo 2: rodar no Linux](#6-passo-2-rodar-no-linux)
+7. [Passo 3: conferir se deu certo](#7-passo-3-conferir-se-deu-certo)
+8. [Usando no dia a dia](#8-usando-no-dia-a-dia)
+9. [Ligando com a Hostinger](#9-ligando-com-a-hostinger)
+10. [Deu problema? Peça ajuda ao Claude](#10-deu-problema-peça-ajuda-ao-claude)
+11. [Desinstalar](#11-desinstalar)
+12. [Segurança](#12-segurança)
+13. [Status dos testes](#13-status-dos-testes)
+14. [Dicionário rápido](#14-dicionário-rápido)
 
-### Requisitos
-- Windows 10/11 com **winget** (vem no "App Installer" da Microsoft Store)
-- Conta de administrador
-- Porta **3306** livre (pare XAMPP/MySQL antes)
+---
 
-### Instalar
-Dê um duplo clique em `setup-windows.bat` e aceite o UAC. Ou rode num terminal:
+## 1. O que é isso? (panorama)
 
-```bat
-setup-windows.bat
-setup-windows.bat -PhpBranch 8.5 -NodeDefault 26
-```
+Pense na Hostinger como o **restaurante** onde o seu site fica aberto ao público. Este projeto monta uma **cozinha de treino** no seu computador, com os mesmos fogões e utensílios do restaurante. Assim você testa tudo em casa antes de servir para os clientes.
 
-Durante a instalação, o script pode fazer duas perguntas:
-1. Se encontrar o **Node instalado pelo MSI oficial**, pergunta se pode removê-lo (o nvm-windows não funciona junto com ele).
-2. A **senha do root do MariaDB** (só na primeira instalação).
+Na prática, ele instala quatro coisas e já deixa tudo configurado e conversando entre si:
 
-No final, **abra um terminal novo** para o PATH atualizado valer.
+- **PHP**, a linguagem de sites como WordPress e Laravel;
+- **Node.js**, para sistemas e sites em JavaScript;
+- **pnpm**, que baixa as "peças" que os projetos usam;
+- **MariaDB**, o banco de dados onde o site guarda as informações.
 
-### Parâmetros
+Existem duas versões do instalador, uma para cada sistema:
+- **Windows**: o arquivo `setup-windows.bat` (é só dar dois cliques);
+- **Linux**: o arquivo `setup-linux.sh` (roda com um comando no terminal).
 
-| Parâmetro | Padrão | Efeito |
+---
+
+## 2. As peças, explicadas sem jargão
+
+| Peça | O que é, no popular | Versão |
 |---|---|---|
-| `-PhpBranch` | `8.4` | Ramo do PHP: `8.2`, `8.3`, `8.4` ou `8.5` |
-| `-NodeDefault` | `24` | Versão do Node ativa depois da instalação |
-| `-NodeMajors` | `22,24,26` | Versões instaladas (só chamando o `.ps1` direto no PowerShell) |
-| `-PhpRoot` | `C:\php` | Pasta base do PHP |
-| `-RemoveMsiNode` | desligado | Remove o Node do MSI sem perguntar |
+| **PHP** | A "língua" que roda muitos sites no servidor (WordPress, Laravel, lojas). | 8.4, em uma versão **sem as falhas de segurança** de outubro/2026 |
+| **Composer** | O "entregador de peças" do PHP: baixa as bibliotecas que um projeto PHP precisa. | a mais nova |
+| **Node.js** | Outro "motor", que roda JavaScript fora do navegador (APIs, sites em Next/Nuxt). | 22, 24 e 26 (a **24** fica ligada por padrão) |
+| **nvm** | Uma "caixa de marchas" do Node: deixa várias versões instaladas e você escolhe qual usar. | — |
+| **pnpm** | O "entregador de peças" do Node. Usamos ele **no lugar do npm** porque é mais rápido e gasta menos disco. | a mais nova (hoje 12.x) |
+| **MariaDB** | O banco de dados: um "arquivo gigante e organizado" onde o site guarda usuários, pedidos etc. É compatível com o MySQL da Hostinger. | a da distro / do winget |
 
-Para rodar sem nenhuma pergunta (automação), use um PowerShell como admin:
+Por que a 24 é o padrão: ela é a versão mais nova que a Hostinger aceita hoje para apps Node. A 26 fica instalada para você testar o futuro.
 
-```powershell
-$env:MARIADB_ROOT_PASSWORD = 'sua-senha'
-.\setup-windows.ps1 -RemoveMsiNode
-```
+<details>
+<summary>Detalhes técnicos: versões mínimas do PHP</summary>
 
-### O que acontece, passo a passo
+O script **recusa** instalar um PHP abaixo destas versões, que corrigem as falhas CVE-2026-109618/109619 ([aviso do NCSC](https://www.ncsc.gov.uk/news/critical-security-issue-affecting-php)): **8.2.35, 8.3.36, 8.4.27 e 8.5.12**.
+</details>
+
+---
+
+## 3. Antes de começar
+
+**Em resumo:** você precisa de internet, de uma senha de administrador do computador e de uns 15 minutos.
+
+**Windows**
+- Windows 10 ou 11.
+- Ser administrador do computador (o Windows vai pedir permissão na tela).
+- O **winget**, que já vem no Windows atualizado. Para conferir, abra o "Prompt de Comando" e digite `winget --version`. Se aparecer um número, está ok; se não, instale o "Instalador de Aplicativo" pela Microsoft Store.
+- Se você usa **XAMPP** ou outro MySQL, desligue-o antes (eles disputam a mesma "porta", a 3306).
+
+**Linux**
+- Ubuntu 22.04/24.04, Debian 11/12/13, AlmaLinux/Rocky 8 a 10 ou Fedora.
+- A senha do seu usuário (para o `sudo`).
+
+---
+
+## 4. Passo 1: baixar o projeto (clonar)
+
+**Em resumo:** "clonar" é baixar uma cópia do projeto que está no GitHub para o seu computador. Há dois jeitos: com o Git (recomendado, porque fica fácil atualizar depois) ou baixando um ZIP.
+
+### Jeito A: com Git (recomendado)
+
+1. **Instale o Git**, se ainda não tiver:
+   - Windows: abra o "Prompt de Comando" e rode `winget install --id Git.Git -e`. Depois feche e abra o terminal de novo.
+   - Linux: `sudo apt install git` (Ubuntu/Debian) ou `sudo dnf install git` (Fedora/Alma/Rocky).
+2. **Escolha uma pasta** onde o projeto vai ficar (por exemplo, `Documentos`) e abra um terminal nela.
+   - Dica no Windows: abra a pasta no Explorador de Arquivos, clique na barra de endereço, digite `cmd` e aperte Enter. O terminal já abre ali dentro.
+3. **Clone:**
+   ```bash
+   git clone <URL-DO-REPOSITORIO>
+   cd <nome-da-pasta-do-repositorio>/dev-setup
+   ```
+   Troque `<URL-DO-REPOSITORIO>` pelo endereço que aparece no botão verde **Code** do GitHub.
+
+Para pegar atualizações no futuro, entre na pasta e rode `git pull`.
+
+### Jeito B: baixar o ZIP (sem Git)
+
+1. No GitHub, clique no botão verde **Code** e depois em **Download ZIP**.
+2. Clique com o botão direito no ZIP e escolha **Extrair tudo**.
+3. Entre na pasta `dev-setup`.
+
+---
+
+## 5. Passo 2: rodar no Windows
+
+**Em resumo:** dois cliques no `setup-windows.bat`, clicar **Sim** na janela de permissão e esperar. Leva de 2 a 10 minutos, dependendo da internet.
+
+1. Dê **dois cliques** em `setup-windows.bat`.
+2. O Windows pergunta *"Deseja permitir que este aplicativo faça alterações?"*. Clique em **Sim**. Isso é necessário porque ele instala programas.
+   - Se aparecer *"O Windows protegeu o computador"*, é só porque o arquivo veio da internet. Clique em **Mais informações** e depois em **Executar assim mesmo**.
+3. Uma janela preta mostra o progresso. Ela pode fazer **duas perguntas**:
+   - *"Remover agora? [s/N]"*: aparece se você já tinha o Node instalado do jeito antigo. Digite `s` e Enter. Os pacotes que você tinha instalado são refeitos com pnpm.
+   - *"Escolha a senha do root do MariaDB"*: invente uma senha para o banco de dados e **anote**. Por segurança, o que você digita não aparece na tela.
+4. No final aparece **"==> Pronto"** com um resumo. Aperte qualquer tecla para fechar.
+5. **Abra um terminal novo** antes de usar. O terminal que já estava aberto não "enxerga" o que foi instalado.
+
+Se aparecer **ERRO** em vermelho, veja a [seção 10](#10-deu-problema-peça-ajuda-ao-claude).
+
+<details>
+<summary>Detalhes técnicos: o que o script faz no Windows</summary>
+
 1. **PHP**: baixa a última build NTS x64 do ramo em `downloads.php.net`, confere o SHA256 e extrai em `C:\php\8.4`. Instala o Visual C++ 2015-2022 se estiver faltando.
 2. **php.ini**: é gerado a partir do `php.ini-development`, com estas extensões ativas: curl, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, sodium e zip.
 3. **Composer**: `composer.phar` (SHA256 conferido) e `composer.bat` ficam na mesma pasta do PHP.
-4. **PATH do PHP**: `C:\php\8.4` entra **no começo** do PATH da máquina, para ganhar de PHPs antigos (XAMPP etc.). O script avisa se achar outro `php.exe`.
-5. **Node**: se houver Node do MSI, o script anota os pacotes globais do npm e o remove. Depois instala o **nvm-windows** pelo winget e a última versão de cada linha (22, 24 e 26), conforme o `nodejs.org`.
+4. **PATH do PHP**: `C:\php\8.4` entra no começo do PATH da máquina, para ganhar de PHPs antigos (XAMPP etc.). O script avisa se achar outro `php.exe`.
+5. **Node**: se houver Node do MSI, o script anota os pacotes globais do npm e o remove. Depois instala o nvm-windows pelo winget e a última versão de cada linha (22, 24 e 26), conforme o `nodejs.org`.
 6. **pnpm**: instala o standalone pelo winget, define `PNPM_HOME=%LOCALAPPDATA%\pnpm` e põe `%LOCALAPPDATA%\pnpm\bin` no PATH do usuário. Os globais que existiam no npm são reinstalados com `pnpm add -g`.
-7. **MariaDB**: instala pelo winget como serviço `MariaDB` na porta 3306, com cache InnoDB de 256 MB (leve). A senha temporária de instalação é trocada pela sua, que vai pela entrada padrão e não aparece em log. O banco fica limitado a `bind-address=127.0.0.1`.
+7. **MariaDB**: instala pelo winget como serviço `MariaDB` na porta 3306, com cache de 256 MB (leve). A senha temporária de instalação é trocada pela sua, que vai pela entrada padrão e não aparece em log. O banco fica limitado a `bind-address=127.0.0.1`.
 
-### Onde as coisas ficam
+**Onde as coisas ficam**
 
 | O quê | Onde |
 |---|---|
@@ -79,36 +140,46 @@ $env:MARIADB_ROOT_PASSWORD = 'sua-senha'
 | Globais do pnpm | `%LOCALAPPDATA%\pnpm\bin\` |
 | MariaDB | `C:\Program Files\MariaDB 13.0\` (config em `data\my.ini`) |
 
-### Uso no dia a dia
-```bat
-nvm list                 :: versões instaladas
-nvm use 22               :: troca a versão (o nvm-windows pode pedir UAC)
-pnpm install             :: no lugar de npm install
-pnpm add express         :: no lugar de npm install express
-pnpm add -g <pacote>     :: global, vale para todas as versões do Node
-php -S localhost:8000    :: servidor PHP local
-mariadb -u root -p
-```
+**Opções** (rodando pelo terminal: `setup-windows.bat -PhpBranch 8.5`)
 
-### Desinstalar
-```bat
-:: terminal COMO ADMIN
-winget uninstall CoreyButler.NVMforWindows
-winget uninstall MariaDB.Server
-rmdir /s /q C:\php
+| Opção | Padrão | Efeito |
+|---|---|---|
+| `-PhpBranch` | `8.4` | Ramo do PHP: `8.2`, `8.3`, `8.4` ou `8.5` |
+| `-NodeDefault` | `24` | Versão do Node ativa depois da instalação |
+| `-NodeMajors` | `22,24,26` | Versões instaladas (só chamando o `.ps1` direto no PowerShell) |
+| `-PhpRoot` | `C:\php` | Pasta base do PHP |
+| `-RemoveMsiNode` | desligado | Remove o Node antigo sem perguntar |
 
-:: terminal SEM admin (o winget instalou o pnpm no escopo do usuário e recusa remover como admin)
-winget uninstall pnpm.pnpm
+Para rodar sem nenhuma pergunta (automação), use um PowerShell como admin:
+```powershell
+$env:MARIADB_ROOT_PASSWORD = 'sua-senha'
+.\setup-windows.ps1 -RemoveMsiNode
 ```
-Depois tire do PATH as entradas `C:\php\8.4`, `...\MariaDB 13.0\bin` e `%LOCALAPPDATA%\pnpm\bin`, e apague a variável `PNPM_HOME`.
+</details>
 
 ---
 
-## Linux
+## 6. Passo 2: rodar no Linux
 
-### Distros suportadas
+**Em resumo:** abrir o terminal na pasta, rodar um comando, digitar a sua senha quando pedir e esperar.
 
-| Família | Versões | De onde vem o PHP |
+1. Abra o terminal na pasta `dev-setup`.
+2. Rode:
+   ```bash
+   bash setup-linux.sh
+   ```
+3. Quando pedir **senha** (`[sudo] password`), digite a senha do seu usuário. É normal **não aparecer nada** enquanto você digita; digite e aperte Enter.
+4. No final aparece **"==> Pronto"** com um resumo.
+5. Rode `source ~/.bashrc` ou abra um terminal novo.
+
+Também funciona com `sudo bash setup-linux.sh`: o Node fica instalado para o seu usuário, não para o root. Se você entrar como root (comum em VPS), o Node fica no `/root`.
+
+<details>
+<summary>Detalhes técnicos: o que o script faz no Linux</summary>
+
+**De onde vem o PHP em cada distro**
+
+| Família | Versões | Origem |
 |---|---|---|
 | Ubuntu | 22.04, 24.04 | PPA `ondrej/php` (o 26.04 ainda não é suportado pelo PPA; o script avisa e para) |
 | Debian | 11, 12, 13 | `packages.sury.org` |
@@ -117,34 +188,149 @@ Depois tire do PATH as entradas `C:\php\8.4`, `...\MariaDB 13.0\bin` e `%LOCALAP
 
 Por que não usar o PHP da distro: as distros aplicam a correção sem mudar o número da versão. Assim, o script não teria como provar que a versão instalada está corrigida.
 
-### Instalar
-```bash
-bash setup-linux.sh                    # usuário normal: pede sudo/doas só quando precisa
-sudo bash setup-linux.sh               # também funciona; o Node vai para quem chamou o sudo
-PHP_BRANCH=8.5 bash setup-linux.sh     # outro ramo do PHP
-NODE_DEFAULT=26 bash setup-linux.sh    # outra versão padrão do Node
-NODE_MAJORS="22 24" bash setup-linux.sh
-```
-
-Se você estiver logado como root (comum em VPS), o nvm e o pnpm ficam no `/root`. No final, rode `source ~/.bashrc` ou abra um terminal novo.
-
-### O que acontece, passo a passo
-1. **PHP**: adiciona o repositório certo para a distro e instala cli, mysql, curl, mbstring, xml, zip, gd, intl e bcmath. Fixa `php` no ramo escolhido (`update-alternatives`) e confere a versão mínima corrigida.
+**Passos**
+1. **PHP**: instala cli, mysql, curl, mbstring, xml, zip, gd, intl e bcmath. Fixa `php` no ramo escolhido (`update-alternatives`) e confere a versão mínima corrigida.
 2. **Mitigação extra**: cria o `99-dev-setup.ini` com `session.upload_progress.enabled = 0` em todas as pastas `conf.d` do PHP.
 3. **Composer**: instala em `/usr/local/bin/composer`, com SHA256 conferido.
 4. **MariaDB**: instala o `mariadb-server`, cria o `99-dev-setup.cnf` com `bind-address = 127.0.0.1` e ativa o serviço. Sem systemd (WSL antigo, container), ele avisa para iniciar à mão.
-5. **Node**: instala o nvm v0.40.8 **no seu usuário** e as versões 22, 24 e 26, com `nvm alias default 24`.
+5. **Node**: instala o nvm v0.40.8 no seu usuário e as versões 22, 24 e 26, com `nvm alias default 24`.
 6. **pnpm**: usa o instalador oficial `get.pnpm.io`, que confere a assinatura e roda `pnpm setup`. Esse comando grava o `PNPM_HOME` no `.bashrc`/`.zshrc`.
 
-### Uso no dia a dia
+**Opções** (variáveis antes do comando)
 ```bash
-nvm use 22               # troca a versão do Node
-pnpm install             # no lugar de npm install
-sudo mariadb             # root entra pelo usuário do sistema (sem senha)
-php -S localhost:8000
+PHP_BRANCH=8.5 bash setup-linux.sh       # outro ramo do PHP
+NODE_DEFAULT=26 bash setup-linux.sh      # outra versão padrão do Node
+NODE_MAJORS="22 24" bash setup-linux.sh  # instalar só algumas versões
+```
+</details>
+
+---
+
+## 7. Passo 3: conferir se deu certo
+
+**Em resumo:** abra um terminal **novo** e peça a versão de cada peça. Se todas responderem com um número, está tudo instalado.
+
+```bash
+php -v               # deve mostrar PHP 8.4.27 ou mais novo
+composer --version
+node -v              # deve mostrar v24...
+pnpm -v
+nvm list             # lista as versões do Node instaladas
 ```
 
-### Desinstalar (Debian/Ubuntu, ramo 8.4)
+Para o banco de dados:
+- Windows: `mariadb -u root -p` (pede a senha que você escolheu);
+- Linux: `sudo mariadb`.
+
+Se abrir um prompt `MariaDB [(none)]>`, está funcionando. Digite `exit` para sair.
+
+---
+
+## 8. Usando no dia a dia
+
+**Em resumo:** no lugar de `npm`, use `pnpm`; para trocar a versão do Node, use `nvm use`.
+
+```bash
+pnpm install             # baixa as peças de um projeto Node (no lugar de "npm install")
+pnpm add express         # adiciona uma peça ao projeto
+pnpm add -g <pacote>     # instala uma ferramenta para todas as versões do Node
+pnpm dev                 # roda o script "dev" do projeto (no lugar de "npm run dev")
+
+nvm use 22               # troca para o Node 22 (no Windows pode pedir permissão)
+nvm use 24               # volta para o padrão
+
+composer install         # baixa as peças de um projeto PHP
+php -S localhost:8000    # sobe um site PHP local em http://localhost:8000
+```
+
+---
+
+## 9. Ligando com a Hostinger
+
+**Em resumo:** o que você testa aqui é o que vai para o ar lá. Para isso dar certo, três detalhes do projeto precisam "conversar" com a Hostinger: o banco, a versão do Node e o pnpm.
+
+| No seu computador | Na Hostinger |
+|---|---|
+| MariaDB local | MySQL do hPanel. A hospedagem comum só oferece MySQL; MongoDB e Redis só existem no VPS. |
+| Arquivo `pnpm-lock.yaml` no projeto | A Hostinger percebe que você usa pnpm por esse arquivo ([docs](https://www.hostinger.com/support/how-to-deploy-monorepos-with-npm-yarn-or-pnpm-on-hostinger/)). |
+| `"packageManager": "pnpm@12.15.0"` no `package.json` | Garante que a Hostinger use a mesma versão do pnpm. O setup mostra a linha certa no final. |
+| `"engines": { "node": "24.x" }` no `package.json` | A Hostinger escolhe a versão do Node por aqui (aceita 18, 20, 22 e 24). |
+| PHP 8.4 local | Escolha o mesmo ramo no hPanel e confira com `phpinfo()` que a versão está corrigida. |
+
+**Banco igual ao da Hostinger.** No hPanel você cria um banco e um usuário. Faça o mesmo localmente, com os mesmos nomes:
+
+```sql
+-- Windows: mariadb -u root -p     |     Linux: sudo mariadb
+CREATE DATABASE app;
+CREATE USER 'app'@'localhost' IDENTIFIED BY 'troque-isto';
+GRANT ALL ON app.* TO 'app'@'localhost';
+```
+
+Deixe host, banco, usuário e senha em **variáveis de ambiente** (um arquivo `.env`, por exemplo). O código continua o mesmo; só os valores mudam entre local e Hostinger.
+
+---
+
+## 10. Deu problema? Peça ajuda ao Claude
+
+**Em resumo:** copie a mensagem de erro e mande para o Claude junto com o contexto. Ele lê, explica em português e diz o que fazer. Você pode usar o **chat** (mais simples) ou o **Claude Code**, que roda no terminal e consegue olhar os arquivos sozinho.
+
+### Onde está o erro?
+- **Windows**: a janela preta fica aberta no final. Procure a linha em vermelho que começa com **ERRO:**. Para copiar, selecione o texto com o mouse e aperte **Enter** (ou clique com o botão direito).
+- **Linux**: procure a linha **ERRO:** no terminal e copie com `Ctrl+Shift+C`.
+
+### Opção A: chat do Claude (mais simples)
+1. Abra [claude.ai](https://claude.ai) (site ou app).
+2. Cole uma mensagem neste formato:
+
+```text
+Estou usando o dev-setup (instala PHP, Node, pnpm e MariaDB para espelhar a Hostinger).
+Sistema: Windows 11  (ou: Ubuntu 24.04)
+O que fiz: dei dois cliques no setup-windows.bat  (ou: rodei bash setup-linux.sh)
+O que apareceu:
+<cole aqui o erro completo, desde umas 10 linhas antes do ERRO>
+O que eu esperava: que terminasse com "Pronto".
+Sou iniciante: me explique o que significa e o passo a passo para resolver.
+```
+
+Para dar mais contexto, anexe este `README.md` e o script que você rodou.
+
+### Opção B: Claude Code (no terminal, dentro da pasta)
+O Claude Code roda dentro da pasta do projeto: ele lê o README e os scripts, roda comandos de diagnóstico e explica o que encontrou. Antes de mudar algo, ele pede a sua permissão. Ele precisa de um plano pago do Claude (Pro ou superior).
+
+1. Instale ([guia oficial](https://code.claude.com/docs/en/setup)):
+   - Windows (PowerShell): `irm https://claude.ai/install.ps1 | iex`
+   - Linux: `curl -fsSL https://claude.ai/install.sh | bash`
+2. Abra um terminal **na pasta `dev-setup`** e digite `claude`. Na primeira vez, ele abre o navegador para você fazer login.
+3. Peça em português mesmo, por exemplo:
+   - *"Leia o README.md e me explique o que este projeto instala."*
+   - *"Rodei o setup-windows.bat e deu este erro: (cole). O que aconteceu e como resolvo?"*
+   - *"Confira se PHP, Node, pnpm e MariaDB estão instalados e funcionando."*
+   - *"Me ajude a criar um banco e um usuário igual ao que eu criei no hPanel."*
+   - *"Como deixo o meu projeto pronto para subir na Hostinger com pnpm e Node 24?"*
+
+### Cuidados
+- **Nunca cole senhas** no chat. Troque por `***`, principalmente a senha do MariaDB e a do `.env`.
+- Se o Claude sugerir um comando que você não entende, pergunte *"o que esse comando faz?"* antes de rodar.
+
+---
+
+## 11. Desinstalar
+
+**Em resumo:** dá para remover tudo. Os comandos abaixo desfazem o que o setup instalou.
+
+**Windows**
+```bat
+:: terminal COMO ADMINISTRADOR
+winget uninstall CoreyButler.NVMforWindows
+winget uninstall MariaDB.Server
+rmdir /s /q C:\php
+
+:: terminal NORMAL, sem admin (o winget instalou o pnpm só para o seu usuário e recusa remover como admin)
+winget uninstall pnpm.pnpm
+```
+Depois, em "Editar as variáveis de ambiente do sistema", tire do PATH as entradas `C:\php\8.4`, `...\MariaDB 13.0\bin` e `%LOCALAPPDATA%\pnpm\bin`, e apague a variável `PNPM_HOME`.
+
+**Linux** (Debian/Ubuntu, ramo 8.4)
 ```bash
 sudo apt remove 'php8.4-*' mariadb-server
 sudo rm /usr/local/bin/composer
@@ -154,35 +340,35 @@ rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
 
 ---
 
-## Ligando com a Hostinger
+## 12. Segurança
 
-| Local | Hostinger |
-|---|---|
-| MariaDB local | MySQL do hPanel (a hospedagem web/cloud só oferece MySQL; MongoDB e Redis só no VPS) |
-| `pnpm-lock.yaml` no projeto | A Hostinger detecta pnpm pelo lockfile ([docs](https://www.hostinger.com/support/how-to-deploy-monorepos-with-npm-yarn-or-pnpm-on-hostinger/)) |
-| `"packageManager": "pnpm@<versão>"` | Fixa a versão do pnpm usada no deploy |
-| `"engines": { "node": "24.x" }` | A Hostinger escolhe a versão do Node por aqui (aceita 18, 20, 22 e 24) |
-| PHP 8.4 local | Escolha o mesmo ramo no hPanel e confira com `phpinfo()` que o patch é corrigido |
+**Em resumo:** o setup só baixa de fontes oficiais, confere que nada veio corrompido ou adulterado e deixa o banco fechado para a internet.
 
-Crie banco e usuário igual ao hPanel, para o código usar as mesmas credenciais nos dois lugares:
-
-```bash
-# Windows: mariadb -u root -p -e "..."   |   Linux: sudo mariadb -e "..."
-CREATE DATABASE app;
-CREATE USER 'app'@'localhost' IDENTIFIED BY 'troque-isto';
-GRANT ALL ON app.* TO 'app'@'localhost';
-```
-
-Deixe host, banco, usuário e senha em variáveis de ambiente. O código continua o mesmo; só os valores mudam entre local e produção.
-
----
-
-## Segurança
 - Os downloads são conferidos: SHA256 no PHP e no Composer, hash do winget nos pacotes do Windows e assinatura no instalador do pnpm.
 - O PHP abaixo da versão corrigida é recusado, tanto antes de instalar quanto depois.
 - `session.upload_progress.enabled = 0` é a mitigação que o PHP recomendou em 23/10/2026 para a CVE-2026-115560, que ainda não tem versão corrigida.
-- O MariaDB só aceita conexões de `127.0.0.1`. Para acesso remoto, troque o `bind-address`.
+- O MariaDB só aceita conexões do próprio computador (`127.0.0.1`).
 
-## Status dos testes
-- **Windows 10 22H2 (PowerShell 5.1), em 27/10/2026**: instalação completa, segunda execução sem duplicar nada, troca entre Node 22, 24 e 26, pnpm e seus globais nas três versões, e PHP (PDO) e Node (mysql2) gravando no MariaDB. Também a reversão completa.
-- **Linux**: só passou na checagem de sintaxe (`bash -n`). Teste numa VM ou VPS antes de usar em algo importante.
+---
+
+## 13. Status dos testes
+
+- **Windows 10 22H2, em 27/10/2026**: testado de ponta a ponta. Passaram a instalação completa, uma segunda execução sem duplicar nada, a troca entre Node 22, 24 e 26 e o pnpm (com globais) nas três versões. PHP e Node também gravaram e leram do MariaDB. A desinstalação completa voltou o PC ao estado anterior.
+- **Linux**: só passou na checagem de sintaxe. Teste numa máquina virtual ou VPS antes de usar em algo importante.
+
+---
+
+## 14. Dicionário rápido
+
+| Termo | O que significa |
+|---|---|
+| **Terminal / Prompt de Comando** | A janela preta onde você digita comandos. |
+| **Repositório (repo)** | A "pasta do projeto" guardada no GitHub, com o histórico de mudanças. |
+| **Clonar** | Baixar uma cópia do repositório para o seu computador. |
+| **Admin / UAC / sudo** | Permissão de administrador. No Windows aparece uma janela pedindo "Sim"; no Linux, a sua senha. |
+| **PATH** | A lista de pastas onde o computador procura os programas. Por isso é preciso abrir um terminal novo depois de instalar. |
+| **Versão LTS** | Versão com suporte longo, a mais segura para usar no dia a dia. |
+| **Porta (3306)** | A "porta de entrada" do banco de dados. Só um programa pode usar cada porta por vez. |
+| **Lockfile (`pnpm-lock.yaml`)** | A "nota fiscal" com as versões exatas das peças do projeto, para todo mundo instalar igual. |
+| **`.env`** | O arquivo com senhas e endereços que mudam entre o seu computador e a Hostinger. Nunca envie esse arquivo para o GitHub. |
+| **hPanel** | O painel de controle da Hostinger. |
