@@ -4,6 +4,8 @@
 #   - Node.js 22, 24 e 26 via nvm (padrao 24, a maior versao que a Hostinger lista para apps Node)
 #   - pnpm standalone no lugar do npm (vale para todas as versoes do Node)
 #   - MariaDB (compativel com o MySQL da Hostinger), so escutando em 127.0.0.1
+#   - Python (para os scripts das skills) e Claude Code
+#   - Skills e regras do Claude em ~/.claude: valem em qualquer projeto em que voce rodar "claude"
 #
 # Distros: Ubuntu 22.04/24.04, Debian 11/12/13 (apt) e Fedora, RHEL/AlmaLinux/Rocky 8-10 (dnf).
 #
@@ -12,8 +14,10 @@
 #   sudo bash setup-linux.sh            # tambem funciona: o nvm vai para quem chamou o sudo
 #   PHP_BRANCH=8.5 bash setup-linux.sh  # outro ramo do PHP (8.2, 8.3, 8.4 ou 8.5)
 #   NODE_DEFAULT=26 bash setup-linux.sh # outra versao padrao do Node
+#   CLAUDE_HOME=/outra/pasta bash setup-linux.sh  # onde vao as skills (padrao: ~/.claude)
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PHP_BRANCH="${PHP_BRANCH:-8.4}"
 NODE_MAJORS="${NODE_MAJORS:-22 24 26}"
 NODE_DEFAULT="${NODE_DEFAULT:-24}"
@@ -90,7 +94,7 @@ case " $NODE_MAJORS " in *" $NODE_DEFAULT "*) ;; *) die "NODE_DEFAULT ($NODE_DEF
 # retroportada), e ai nao da para provar pela versao que esta corrigido.
 install_php_apt() {
   apt_get update
-  apt_get install -y ca-certificates curl gnupg unzip git
+  apt_get install -y ca-certificates curl gnupg unzip git python3
   if [ "$DISTRO_ID" = ubuntu ] || [[ "$DISTRO_LIKE" == *" ubuntu "* ]]; then
     local codename="${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}"
     curl -fsIo /dev/null "https://ppa.launchpadcontent.net/ondrej/php/ubuntu/dists/${codename}/Release" ||
@@ -117,7 +121,7 @@ install_php_apt() {
 }
 
 install_php_dnf() {
-  $SUDO dnf install -y curl unzip git ca-certificates
+  $SUDO dnf install -y curl unzip git ca-certificates python3
   if [ "$DISTRO_ID" = fedora ]; then
     # Fedora publica o PHP upstream direto; o ramo e o da versao do Fedora
     warn "Fedora: usando o PHP do proprio Fedora (PHP_BRANCH e ignorado aqui)"
@@ -229,6 +233,75 @@ install_node() {
   as_user "$NODE_SCRIPT" "$NVM_VERSION" "$NODE_DEFAULT" $NODE_MAJORS || die "falha ao instalar Node/pnpm"
 }
 
+# --- Claude Code + skills (por usuario) ---------------------------------------
+# Copia as skills do kit para ~/.claude/skills (valem em qualquer projeto) e grava o bloco
+# de regras no ~/.claude/CLAUDE.md. Nunca mexe em skill do usuario nem fora do bloco.
+CLAUDE_SCRIPT=$(cat <<'EOF'
+set -eu
+kit="$1"; claude_home="$2"; marker=.dev-setup
+cd "$HOME" || exit 1
+
+if ! command -v claude >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/claude" ]; then
+  # Instalador oficial: confere o SHA256 do binario e instala em ~/.local/bin
+  curl -fsSL https://claude.ai/install.sh | bash || exit 1
+fi
+claude_bin="$(command -v claude || echo "$HOME/.local/bin/claude")"
+echo "Claude Code $("$claude_bin" --version) em $claude_bin"
+
+skills="$claude_home/skills"
+mkdir -p "$skills"
+# Tira as skills que este setup instalou antes e que sairam do kit
+for old in "$skills"/*/; do
+  old="${old%/}"   # sem a barra, o rm apaga so o link (se for link), nunca o destino dele
+  [ -f "$old/$marker" ] && [ ! -d "$kit/skills/$(basename "$old")" ] || continue
+  rm -rf "$old"
+  echo "Removida (saiu do kit): $(basename "$old")"
+done
+
+count=0
+for src in "$kit"/skills/*/; do
+  src="${src%/}"; name="$(basename "$src")"; dest="$skills/$name"
+  if [ -e "$dest" ]; then
+    if [ ! -f "$dest/$marker" ]; then
+      echo "AVISO: ja existe uma skill sua chamada '$name'; mantive a sua" >&2
+      continue
+    fi
+    rm -rf "$dest"
+  fi
+  cp -R "$src" "$dest"
+  echo "Instalada pelo dev-setup e substituida a cada execucao. Para editar, copie com outro nome." > "$dest/$marker"
+  count=$((count + 1))
+done
+echo "$count skills instaladas em $skills"
+
+# Bloco entre os marcadores: troca no lugar se ja existir; senao, vai para o fim do arquivo
+md="$claude_home/CLAUDE.md"; block="$kit/CLAUDE.md"
+if [ -f "$md" ] && grep -q '<!-- dev-setup:inicio' "$md"; then
+  tmp="$(mktemp)"
+  awk -v block="$block" '
+    /<!-- dev-setup:inicio/ { while ((getline line < block) > 0) print line; skip = 1; next }
+    skip { if (/<!-- dev-setup:fim -->/) skip = 0; next }
+    { print }
+  ' "$md" > "$tmp"
+  cat "$tmp" > "$md"   # cat em vez de mv: se o CLAUDE.md for link simbolico, continua sendo
+  rm -f "$tmp"
+elif [ -s "$md" ]; then
+  [ -z "$(tail -c1 "$md")" ] || printf '\n' >> "$md"
+  printf '\n' >> "$md"
+  cat "$block" >> "$md"
+else
+  cat "$block" > "$md"
+fi
+echo "Regras do dev-setup gravadas em $md"
+EOF
+)
+
+install_claude() {
+  [ -d "$SCRIPT_DIR/claude/skills" ] || die "nao achei $SCRIPT_DIR/claude/skills (baixe a pasta dev-setup inteira)"
+  as_user "$CLAUDE_SCRIPT" "$SCRIPT_DIR/claude" "${CLAUDE_HOME:-$TARGET_HOME/.claude}" ||
+    die "falha ao instalar Claude Code/skills"
+}
+
 # --- main ---------------------------------------------------------------------
 log "Distro: ${PRETTY_NAME:-?} | gerenciador: $PM | Node vai para o usuario: $TARGET_USER"
 
@@ -246,6 +319,10 @@ install_mariadb
 log "Node.js ${NODE_MAJORS} (padrao ${NODE_DEFAULT}) via nvm ${NVM_VERSION} + pnpm"
 install_node
 
+log "Claude Code + skills (para o usuario $TARGET_USER)"
+python3 --version
+install_claude
+
 log "Pronto"
 cat <<EOF
   PHP:      $(php -r 'echo PHP_VERSION;')   (servidor local: php -S localhost:8000)
@@ -257,4 +334,7 @@ cat <<EOF
 
   Banco e usuario no estilo da Hostinger (hPanel cria os dois):
     sudo mariadb -e "CREATE DATABASE app; CREATE USER 'app'@'localhost' IDENTIFIED BY 'troque-isto'; GRANT ALL ON app.* TO 'app'@'localhost';"
+
+  Claude:   abra um terminal novo na pasta de qualquer projeto e digite: claude
+            as skills (~/.claude/skills) e as regras (~/.claude/CLAUDE.md) ja vem carregadas
 EOF

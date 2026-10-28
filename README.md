@@ -1,6 +1,6 @@
 # dev-setup
 
-> **Em resumo:** este projeto prepara o seu computador para rodar sites e sistemas do jeito que eles rodam na Hostinger. Você roda **um arquivo**, ele instala tudo sozinho e, no final, mostra o que foi feito. Não precisa ser programador para usar.
+> **Em resumo:** este projeto prepara o seu computador para rodar sites e sistemas do jeito que eles rodam na Hostinger, e deixa o Claude Code pronto com skills de segurança, banco de dados e design. Você roda **um arquivo**, ele instala tudo sozinho e, no final, mostra o que foi feito. Não precisa ser programador para usar.
 
 ---
 
@@ -13,12 +13,13 @@
 6. [Passo 2: rodar no Linux](#6-passo-2-rodar-no-linux)
 7. [Passo 3: conferir se deu certo](#7-passo-3-conferir-se-deu-certo)
 8. [Usando no dia a dia](#8-usando-no-dia-a-dia)
-9. [Ligando com a Hostinger](#9-ligando-com-a-hostinger)
-10. [Deu problema? Peça ajuda ao Claude](#10-deu-problema-peça-ajuda-ao-claude)
-11. [Desinstalar](#11-desinstalar)
-12. [Segurança](#12-segurança)
-13. [Status dos testes](#13-status-dos-testes)
-14. [Dicionário rápido](#14-dicionário-rápido)
+9. [Claude Code com skills prontas](#9-claude-code-com-skills-prontas)
+10. [Ligando com a Hostinger](#10-ligando-com-a-hostinger)
+11. [Deu problema? Peça ajuda ao Claude](#11-deu-problema-peça-ajuda-ao-claude)
+12. [Desinstalar](#12-desinstalar)
+13. [Segurança](#13-segurança)
+14. [Status dos testes](#14-status-dos-testes)
+15. [Dicionário rápido](#15-dicionário-rápido)
 
 ---
 
@@ -26,12 +27,14 @@
 
 Pense na Hostinger como o **restaurante** onde o seu site fica aberto ao público. Este projeto monta uma **cozinha de treino** no seu computador, com os mesmos fogões e utensílios do restaurante. Assim você testa tudo em casa antes de servir para os clientes.
 
-Na prática, ele instala quatro coisas e já deixa tudo configurado e conversando entre si:
+Na prática, ele instala estas coisas e já deixa tudo configurado e conversando entre si:
 
 - **PHP**, a linguagem de sites como WordPress e Laravel;
 - **Node.js**, para sistemas e sites em JavaScript;
 - **pnpm**, que baixa as "peças" que os projetos usam;
-- **MariaDB**, o banco de dados onde o site guarda as informações.
+- **MariaDB**, o banco de dados onde o site guarda as informações;
+- **Claude Code**, o assistente que programa com você no terminal, já com **24 skills** e regras de segurança e design (veja a [seção 9](#9-claude-code-com-skills-prontas));
+- **Python**, que roda as ferramentas dessas skills.
 
 Existem duas versões do instalador, uma para cada sistema:
 - **Windows**: o arquivo `setup-windows.bat` (é só dar dois cliques);
@@ -49,6 +52,9 @@ Existem duas versões do instalador, uma para cada sistema:
 | **nvm** | Uma "caixa de marchas" do Node: deixa várias versões instaladas e você escolhe qual usar. | — |
 | **pnpm** | O "entregador de peças" do Node. Usamos ele **no lugar do npm** porque é mais rápido e gasta menos disco. | a mais nova (hoje 12.x) |
 | **MariaDB** | O banco de dados: um "arquivo gigante e organizado" onde o site guarda usuários, pedidos etc. É compatível com o MySQL da Hostinger. | a da distro / do winget |
+| **Claude Code** | O assistente de programação que roda no terminal: você pede em português e ele escreve, revisa e explica o código. | a mais nova |
+| **Skills do Claude** | "Manuais de especialista" que o Claude consulta sozinho quando o assunto aparece: segurança, banco de dados, design etc. | 24 skills (lista na seção 9) |
+| **Python** | Roda as pequenas ferramentas que vêm junto com as skills. | 3.14 no Windows / o da distro no Linux |
 
 Por que a 24 é o padrão: ela é a versão mais nova que a Hostinger aceita hoje para apps Node. A 26 fica instalada para você testar o futuro.
 
@@ -117,7 +123,7 @@ Para pegar atualizações no futuro, entre na pasta e rode `git pull`.
 4. No final aparece **"==> Pronto"** com um resumo. Aperte qualquer tecla para fechar.
 5. **Abra um terminal novo** antes de usar. O terminal que já estava aberto não "enxerga" o que foi instalado.
 
-Se aparecer **ERRO** em vermelho, veja a [seção 10](#10-deu-problema-peça-ajuda-ao-claude).
+Se aparecer **ERRO** em vermelho, veja a [seção 11](#11-deu-problema-peça-ajuda-ao-claude).
 
 <details>
 <summary>Detalhes técnicos: o que o script faz no Windows</summary>
@@ -129,6 +135,9 @@ Se aparecer **ERRO** em vermelho, veja a [seção 10](#10-deu-problema-peça-aju
 5. **Node**: se houver Node do MSI, o script anota os pacotes globais do npm e o remove. Depois instala o nvm-windows pelo winget e a última versão de cada linha (22, 24 e 26), conforme o `nodejs.org`.
 6. **pnpm**: instala o standalone pelo winget, define `PNPM_HOME=%LOCALAPPDATA%\pnpm` e põe `%LOCALAPPDATA%\pnpm\bin` no PATH do usuário. Os globais que existiam no npm são reinstalados com `pnpm add -g`.
 7. **MariaDB**: instala pelo winget como serviço `MariaDB` na porta 3306, com cache de 256 MB (leve). A senha temporária de instalação é trocada pela sua, que vai pela entrada padrão e não aparece em log. O banco fica limitado a `bind-address=127.0.0.1`.
+8. **Python**: se não houver um `python.exe` de verdade (o de `WindowsApps` é só o atalho da Store), instala o `Python.Python.3.14` pelo winget, com o Python no PATH.
+9. **Claude Code**: se o comando `claude` não existir, baixa o instalador oficial (`claude.ai/install.ps1`), que confere o SHA256 do programa e instala em `%USERPROFILE%\.local\bin`. Avisa se faltar o Git.
+10. **Skills e regras**: copia `claude\skills\*` para `%USERPROFILE%\.claude\skills\` e grava o bloco de `claude\CLAUDE.md` no `%USERPROFILE%\.claude\CLAUDE.md`. Detalhes na [seção 9](#9-claude-code-com-skills-prontas).
 
 **Onde as coisas ficam**
 
@@ -139,6 +148,8 @@ Se aparecer **ERRO** em vermelho, veja a [seção 10](#10-deu-problema-peça-aju
 | Node ativo (link do nvm) | `C:\nvm4w\nodejs\` |
 | Globais do pnpm | `%LOCALAPPDATA%\pnpm\bin\` |
 | MariaDB | `C:\Program Files\MariaDB 13.0\` (config em `data\my.ini`) |
+| Claude Code | `%USERPROFILE%\.local\bin\claude.exe` |
+| Skills e regras do Claude | `%USERPROFILE%\.claude\skills\` e `%USERPROFILE%\.claude\CLAUDE.md` |
 
 **Opções** (rodando pelo terminal: `setup-windows.bat -PhpBranch 8.5`)
 
@@ -148,6 +159,7 @@ Se aparecer **ERRO** em vermelho, veja a [seção 10](#10-deu-problema-peça-aju
 | `-NodeDefault` | `24` | Versão do Node ativa depois da instalação |
 | `-NodeMajors` | `22,24,26` | Versões instaladas (só chamando o `.ps1` direto no PowerShell) |
 | `-PhpRoot` | `C:\php` | Pasta base do PHP |
+| `-ClaudeHome` | `%USERPROFILE%\.claude` | Onde ficam as skills e o `CLAUDE.md`. Use se a conta de administrador for outra pessoa e as skills precisarem ir para o seu usuário |
 | `-RemoveMsiNode` | desligado | Remove o Node antigo sem perguntar |
 
 Para rodar sem nenhuma pergunta (automação), use um PowerShell como admin:
@@ -195,12 +207,15 @@ Por que não usar o PHP da distro: as distros aplicam a correção sem mudar o n
 4. **MariaDB**: instala o `mariadb-server`, cria o `99-dev-setup.cnf` com `bind-address = 127.0.0.1` e ativa o serviço. Sem systemd (WSL antigo, container), ele avisa para iniciar à mão.
 5. **Node**: instala o nvm v0.40.8 no seu usuário e as versões 22, 24 e 26, com `nvm alias default 24`.
 6. **pnpm**: usa o instalador oficial `get.pnpm.io`, que confere a assinatura e roda `pnpm setup`. Esse comando grava o `PNPM_HOME` no `.bashrc`/`.zshrc`.
+7. **Python**: o pacote `python3` entra junto com as ferramentas básicas (curl, git etc.).
+8. **Claude Code e skills**: rodam no seu usuário, não no root. Se o `claude` não existir, usa o instalador oficial (`claude.ai/install.sh`), que confere o SHA256 e instala em `~/.local/bin`. Depois copia as skills para `~/.claude/skills/` e grava o bloco de regras no `~/.claude/CLAUDE.md` ([seção 9](#9-claude-code-com-skills-prontas)).
 
 **Opções** (variáveis antes do comando)
 ```bash
 PHP_BRANCH=8.5 bash setup-linux.sh       # outro ramo do PHP
 NODE_DEFAULT=26 bash setup-linux.sh      # outra versão padrão do Node
 NODE_MAJORS="22 24" bash setup-linux.sh  # instalar só algumas versões
+CLAUDE_HOME=/outra/pasta bash setup-linux.sh  # onde vão as skills (padrão: ~/.claude)
 ```
 </details>
 
@@ -216,6 +231,8 @@ composer --version
 node -v              # deve mostrar v24...
 pnpm -v
 nvm list             # lista as versões do Node instaladas
+python --version     # no Linux: python3 --version
+claude --version
 ```
 
 Para o banco de dados:
@@ -245,7 +262,41 @@ php -S localhost:8000    # sobe um site PHP local em http://localhost:8000
 
 ---
 
-## 9. Ligando com a Hostinger
+## 9. Claude Code com skills prontas
+
+**Em resumo:** depois do setup, em **qualquer** pasta de projeto em que você abrir o terminal e digitar `claude`, ele já sabe as regras de segurança, banco de dados e design, e tem 24 skills à mão. Você não precisa chamar nenhuma: o Claude consulta a skill certa quando o assunto aparece. Se quiser forçar, peça pelo nome, por exemplo *"use a skill ship-gate antes de publicar"*.
+
+As skills ficam na sua pasta de usuário (`~/.claude`), e não dentro de cada projeto. Por isso valem para todos os projetos, inclusive os que você ainda vai criar.
+
+### As regras que valem sempre
+O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no começo de toda conversa. O texto completo está em [`claude/CLAUDE.md`](claude/CLAUDE.md). Resumindo:
+- a validação que protege é feita no servidor; o navegador só mostra e consome dados, sem nada sensível;
+- SQL só com prepared statements, saída HTML escapada, CSRF nos formulários, senha com hash, cookies seguros e rate limit no login;
+- mobile first: o site é pensado primeiro para o celular;
+- nada de query dentro de loop (N+1); a escolha entre subquery e JOIN se faz pelo `EXPLAIN`;
+- toda chamada a API externa tem tempo limite, novas tentativas e plano B;
+- mudanças pequenas, sem inventar funções, e código encurtado só quando fica mais claro;
+- antes de publicar: revisão de segurança e a sua aprovação.
+
+### As 24 skills
+| Para quê | Skills |
+|---|---|
+| O Claude trabalhar com cuidado | `karpathy-coder` (muda só o que foi pedido), `strict-api` (não inventa funções), `minimalist` (reaproveita antes de criar), `zero-hallucination-coder` (roteiro para funcionalidades grandes) |
+| Entender o pedido | `grill-me` (pergunta até ficar claro), `fable-goal` (transforma uma explicação solta num pedido claro) |
+| Segurança | `ship-gate` (checklist antes de publicar), `code-reviewer` (revisão, com regras para PHP), `senior-backend` (APIs, login e proteção), `security-pen-testing` (auditoria OWASP), `dependency-auditor` (bibliotecas com falhas), `skill-security-auditor` (confere skills novas antes de instalar) |
+| Banco de dados e velocidade | `sql-database-assistant` (acha queries lentas ou perigosas), `database-designer` (tabelas e índices), `performance-profiler` (mede antes de mexer) |
+| Visual | `frontend-design` (visual com identidade própria, sem cara de IA), `ui-design-system` (cores, fontes e espaçamentos), `a11y-audit` (acessibilidade e contraste) |
+| Revisão e entrega | `human-gate` (página para você aprovar), `red-green-proof` (prova que o bug foi corrigido), `code-tour` (explica o código), `full-page-screenshot` (print da página inteira), `session-handoff` (resumo para continuar em outra conversa), `write-a-skill` (cria skills e templates seus) |
+
+De onde vem cada uma e as licenças: [`claude/THIRD_PARTY.md`](claude/THIRD_PARTY.md).
+
+### Atualizar, personalizar e manter o que é seu
+- **Atualizar:** `git pull` na pasta do dev-setup e rode o setup de novo. Só as skills instaladas por ele são trocadas.
+- **Skills suas não são tocadas:** cada skill do setup tem um arquivo `.dev-setup` dentro. Se já existir uma skill sua com o mesmo nome, o setup mantém a sua e avisa.
+- **Quer mudar uma skill do kit?** Copie a pasta com outro nome e mude a cópia. A original é substituída a cada execução.
+- **Regras suas:** escreva no `~/.claude/CLAUDE.md` **fora** do bloco entre `<!-- dev-setup:inicio -->` e `<!-- dev-setup:fim -->`. Só esse bloco é reescrito.
+
+## 10. Ligando com a Hostinger
 
 **Em resumo:** o que você testa aqui é o que vai para o ar lá. Para isso dar certo, três detalhes do projeto precisam "conversar" com a Hostinger: o banco, a versão do Node e o pnpm.
 
@@ -270,7 +321,7 @@ Deixe host, banco, usuário e senha em **variáveis de ambiente** (um arquivo `.
 
 ---
 
-## 10. Deu problema? Peça ajuda ao Claude
+## 11. Deu problema? Peça ajuda ao Claude
 
 **Em resumo:** copie a mensagem de erro e mande para o Claude junto com o contexto. Ele lê, explica em português e diz o que fazer. Você pode usar o **chat** (mais simples) ou o **Claude Code**, que roda no terminal e consegue olhar os arquivos sozinho.
 
@@ -297,7 +348,7 @@ Para dar mais contexto, anexe este `README.md` e o script que você rodou.
 ### Opção B: Claude Code (no terminal, dentro da pasta)
 O Claude Code roda dentro da pasta do projeto: ele lê o README e os scripts, roda comandos de diagnóstico e explica o que encontrou. Antes de mudar algo, ele pede a sua permissão. Ele precisa de um plano pago do Claude (Pro ou superior).
 
-1. Instale ([guia oficial](https://code.claude.com/docs/en/setup)):
+1. O setup já instala o Claude Code. Se ele parou antes disso, instale à mão ([guia oficial](https://code.claude.com/docs/en/setup)):
    - Windows (PowerShell): `irm https://claude.ai/install.ps1 | iex`
    - Linux: `curl -fsSL https://claude.ai/install.sh | bash`
 2. Abra um terminal **na pasta `dev-setup`** e digite `claude`. Na primeira vez, ele abre o navegador para você fazer login.
@@ -314,7 +365,7 @@ O Claude Code roda dentro da pasta do projeto: ele lê o README e os scripts, ro
 
 ---
 
-## 11. Desinstalar
+## 12. Desinstalar
 
 **Em resumo:** dá para remover tudo. Os comandos abaixo desfazem o que o setup instalou.
 
@@ -338,9 +389,15 @@ rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
 # depois tire as linhas do nvm e do pnpm do ~/.bashrc (ou ~/.zshrc)
 ```
 
+**Claude Code, skills e Python** (Windows e Linux)
+- Skills: apague em `~/.claude/skills/` só as pastas que têm o arquivo `.dev-setup` dentro.
+- Regras: apague do `~/.claude/CLAUDE.md` o trecho entre `<!-- dev-setup:inicio` e `<!-- dev-setup:fim -->`.
+- Claude Code: apague `~/.local/bin/claude` (no Windows, `%USERPROFILE%\.local\bin\claude.exe`). Apague `~/.claude` inteiro só se não quiser guardar nada do Claude.
+- Python no Windows: `winget uninstall Python.Python.3.14` (só se foi o setup que instalou).
+
 ---
 
-## 12. Segurança
+## 13. Segurança
 
 **Em resumo:** o setup só baixa de fontes oficiais, confere que nada veio corrompido ou adulterado e deixa o banco fechado para a internet.
 
@@ -348,17 +405,27 @@ rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
 - O PHP abaixo da versão corrigida é recusado, tanto antes de instalar quanto depois.
 - `session.upload_progress.enabled = 0` é a mitigação que o PHP recomendou em 23/10/2026 para a CVE-2026-115560, que ainda não tem versão corrigida.
 - O MariaDB só aceita conexões do próprio computador (`127.0.0.1`).
+- O instalador oficial do Claude Code confere o SHA256 do programa antes de instalar.
+- As skills são cópias fixas de repositórios públicos, sem nada baixado na hora. O que está na pasta `claude/` é exatamente o que vai para o seu computador.
 
 ---
 
-## 13. Status dos testes
+## 14. Status dos testes
 
 - **Windows 10 22H2, em 27/10/2026**: testado de ponta a ponta. Passaram a instalação completa, uma segunda execução sem duplicar nada, a troca entre Node 22, 24 e 26 e o pnpm (com globais) nas três versões. PHP e Node também gravaram e leram do MariaDB. A desinstalação completa voltou o PC ao estado anterior.
 - **Linux**: só passou na checagem de sintaxe. Teste numa máquina virtual ou VPS antes de usar em algo importante.
+- **Skills e regras do Claude, em 27/10/2026**: a cópia das skills e o bloco do `CLAUDE.md` foram testados no Windows 10 (PowerShell 5.1) e no Git Bash, numa pasta temporária. Passaram estes cenários:
+  - primeira instalação;
+  - segunda execução sem mudar nada;
+  - skill do usuário com o mesmo nome mantida;
+  - skill que saiu do kit removida;
+  - regras do usuário mantidas antes e depois do bloco;
+  - `CLAUDE.md` inexistente.
+- **Instalação do Python e do Claude Code pelo setup**: ainda não testada, porque a máquina de teste já tinha os dois. O setup só reconheceu e pulou.
 
 ---
 
-## 14. Dicionário rápido
+## 15. Dicionário rápido
 
 | Termo | O que significa |
 |---|---|
@@ -372,3 +439,5 @@ rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
 | **Lockfile (`pnpm-lock.yaml`)** | A "nota fiscal" com as versões exatas das peças do projeto, para todo mundo instalar igual. |
 | **`.env`** | O arquivo com senhas e endereços que mudam entre o seu computador e a Hostinger. Nunca envie esse arquivo para o GitHub. |
 | **hPanel** | O painel de controle da Hostinger. |
+| **Skill** | Um "manual de especialista" que o Claude consulta quando o assunto aparece. É uma pasta com instruções e, às vezes, pequenas ferramentas. |
+| **`CLAUDE.md`** | O arquivo de regras que o Claude lê no começo de toda conversa. |

@@ -4,6 +4,8 @@
     - Node.js 22, 24 e 26 via nvm-windows (padrao 24, a maior versao que a Hostinger lista para apps Node)
     - pnpm standalone no lugar do npm (vale para todas as versoes do Node)
     - MariaDB (compativel com o MySQL da Hostinger), so escutando em 127.0.0.1
+    - Python (para os scripts das skills) e Claude Code
+    - Skills e regras do Claude em ~\.claude: valem em qualquer projeto em que voce rodar "claude"
 
   Rode pelo setup-windows.bat (ele pede admin). Direto num PowerShell como admin:
     .\setup-windows.ps1
@@ -18,6 +20,7 @@ param(
     [int[]]$NodeMajors = @(22, 24, 26),
     [int]$NodeDefault = 24,
     [string]$PhpRoot = 'C:\php',
+    [string]$ClaudeHome = (Join-Path $env:USERPROFILE '.claude'),
     [switch]$RemoveMsiNode
 )
 
@@ -30,6 +33,8 @@ $PhpMinFixed = @{ '8.2' = '8.2.35'; '8.3' = '8.3.36'; '8.4' = '8.4.27'; '8.5' = 
 $EnvKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
 $Temp = Join-Path $env:TEMP 'dev-setup'
 $Web = New-Object Net.WebClient
+$KitDir = Join-Path $PSScriptRoot 'claude'   # skills e regras que vao para o ~\.claude
+$KitMarker = '.dev-setup'                     # arquivo que marca as skills instaladas por este setup
 
 function Step([string]$Msg) { Write-Host "`n==> $Msg" -ForegroundColor Cyan }
 function Warn([string]$Msg) { Write-Host "AVISO: $Msg" -ForegroundColor Yellow }
@@ -281,6 +286,92 @@ function Install-MariaDB {
     Write-Host "MariaDB rodando (servico 'MariaDB', 127.0.0.1:3306)"
 }
 
+# O python.exe em WindowsApps e so o atalho que abre a Microsoft Store
+function Get-RealPython {
+    Get-Command python.exe -All -ErrorAction SilentlyContinue |
+        Where-Object { $_.Source -notlike '*\Microsoft\WindowsApps\*' } | Select-Object -First 1
+}
+
+function Install-Python {
+    Step 'Python (scripts das skills)'
+    if (-not (Get-RealPython)) {
+        Install-WingetPackage 'Python.Python.3.14' 'PrependPath=1'
+        Update-SessionEnv
+    }
+    $python = Get-RealPython
+    if (-not $python) { throw 'Python instalado, mas o python.exe nao ficou no PATH' }
+    Write-Host "$(& $python.Source --version) em $($python.Source)"
+}
+
+function Install-ClaudeCode {
+    Step 'Claude Code'
+    $claude = Get-Command claude.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $claude) {
+        # Instalador oficial: confere o SHA256 do binario e instala em %USERPROFILE%\.local\bin
+        $installer = Join-Path $Temp 'claude-install.ps1'
+        $Web.DownloadFile('https://claude.ai/install.ps1', $installer)
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer
+        if ($LASTEXITCODE -ne 0) { throw "Instalador do Claude Code falhou (codigo $LASTEXITCODE)" }
+        $exe = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
+        if (-not (Test-Path $exe)) { throw "Claude Code nao apareceu em $exe" }
+        Set-PathEntry (Split-Path $exe) -User
+        Update-SessionEnv
+        $claude = Get-Command $exe
+    }
+    Write-Host "Claude Code $(& $claude.Source --version) em $($claude.Source)"
+    if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) {
+        Warn 'Git nao encontrado. O Claude Code funciona melhor com ele: winget install --id Git.Git -e'
+    }
+}
+
+# Copia as skills do kit para $ClaudeHome\skills (valem em qualquer projeto) e grava o
+# bloco de regras no CLAUDE.md global. Nunca mexe em skill do usuario nem fora do bloco.
+function Install-ClaudeKit {
+    Step "Skills e regras do Claude em $ClaudeHome"
+    $skillsDir = Join-Path $ClaudeHome 'skills'
+    New-Item -ItemType Directory -Force $skillsDir | Out-Null
+    $kit = @(Get-ChildItem (Join-Path $KitDir 'skills') -Directory)
+
+    # Tira as skills que este setup instalou antes e que sairam do kit
+    foreach ($old in Get-ChildItem $skillsDir -Directory) {
+        if ((Test-Path (Join-Path $old.FullName $KitMarker)) -and ($kit.Name -notcontains $old.Name)) {
+            Remove-Item $old.FullName -Recurse -Force
+            Write-Host "Removida (saiu do kit): $($old.Name)"
+        }
+    }
+
+    $count = 0
+    foreach ($skill in $kit) {
+        $dest = Join-Path $skillsDir $skill.Name
+        if (Test-Path $dest) {
+            if (-not (Test-Path (Join-Path $dest $KitMarker))) {
+                Warn "Ja existe uma skill sua chamada '$($skill.Name)'; mantive a sua"
+                continue
+            }
+            Remove-Item $dest -Recurse -Force
+        }
+        Copy-Item $skill.FullName $dest -Recurse
+        [IO.File]::WriteAllText((Join-Path $dest $KitMarker), "Instalada pelo dev-setup e substituida a cada execucao. Para editar, copie com outro nome.`r`n")
+        $count++
+    }
+    Write-Host "$count skills instaladas em $skillsDir"
+
+    # Bloco entre os marcadores: troca no lugar se ja existir; senao, vai para o fim do arquivo
+    $md = Join-Path $ClaudeHome 'CLAUDE.md'
+    $block = [IO.File]::ReadAllText((Join-Path $KitDir 'CLAUDE.md')).Trim()
+    $text = if (Test-Path $md) { [IO.File]::ReadAllText($md).TrimEnd() } else { '' }
+    $pattern = '(?s)<!-- dev-setup:inicio.*?<!-- dev-setup:fim -->'
+    if ($text -match $pattern) {
+        $text = [regex]::Replace($text, $pattern, { param($m) $block })
+    } elseif ($text) {
+        $text = $text + "`r`n`r`n" + $block
+    } else {
+        $text = $block
+    }
+    [IO.File]::WriteAllText($md, $text + "`r`n", (New-Object Text.UTF8Encoding $false))
+    Write-Host "Regras do dev-setup gravadas em $md"
+}
+
 try {
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
         [Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -293,6 +384,9 @@ try {
     Install-Node
     Install-Pnpm
     Install-MariaDB
+    Install-Python
+    Install-ClaudeCode
+    Install-ClaudeKit
 
     Send-EnvironmentChange
     Update-SessionEnv
@@ -310,6 +404,8 @@ try {
     Write-Host '  MariaDB: mariadb -u root -p'
     Write-Host '  Banco e usuario no estilo da Hostinger (hPanel cria os dois):'
     Write-Host "    mariadb -u root -p -e `"CREATE DATABASE app; CREATE USER 'app'@'localhost' IDENTIFIED BY 'troque-isto'; GRANT ALL ON app.* TO 'app'@'localhost';`""
+    Write-Host '  Claude:  abra o terminal na pasta de qualquer projeto e digite claude'
+    Write-Host "           as skills ($ClaudeHome\skills) e as regras ($ClaudeHome\CLAUDE.md) ja vem carregadas"
 } catch {
     Write-Host "`nERRO: $($_.Exception.Message)" -ForegroundColor Red
     exit 1
