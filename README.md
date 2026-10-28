@@ -33,7 +33,7 @@ Na prática, ele instala estas coisas e já deixa tudo configurado e conversando
 - **Node.js**, para sistemas e sites em JavaScript;
 - **pnpm**, que baixa as "peças" que os projetos usam;
 - **MariaDB**, o banco de dados onde o site guarda as informações;
-- **Claude Code**, o assistente que programa com você no terminal, já com **24 skills** e regras de segurança e design (veja a [seção 9](#9-claude-code-com-skills-prontas));
+- **Claude Code**, o assistente que programa com você no terminal, já com **30 skills** e regras de segurança e design (veja a [seção 9](#9-claude-code-com-skills-prontas));
 - **Python**, que roda as ferramentas dessas skills.
 
 Existem duas versões do instalador, uma para cada sistema:
@@ -53,7 +53,7 @@ Existem duas versões do instalador, uma para cada sistema:
 | **pnpm** | O "entregador de peças" do Node. Usamos ele **no lugar do npm** porque é mais rápido e gasta menos disco. | a mais nova (hoje 12.x) |
 | **MariaDB** | O banco de dados: um "arquivo gigante e organizado" onde o site guarda usuários, pedidos etc. É compatível com o MySQL da Hostinger. | a da distro / do winget |
 | **Claude Code** | O assistente de programação que roda no terminal: você pede em português e ele escreve, revisa e explica o código. | a mais nova |
-| **Skills do Claude** | "Manuais de especialista" que o Claude consulta sozinho quando o assunto aparece: segurança, banco de dados, design etc. | 24 skills (lista na seção 9) |
+| **Skills do Claude** | "Manuais de especialista" que o Claude consulta sozinho quando o assunto aparece: segurança, banco de dados, design etc. | 30 skills (lista na seção 9) |
 | **Python** | Roda as pequenas ferramentas que vêm junto com as skills. | 3.14 no Windows / o da distro no Linux |
 
 Por que a 24 é o padrão: ela é a versão mais nova que a Hostinger aceita hoje para apps Node. A 26 fica instalada para você testar o futuro.
@@ -74,11 +74,25 @@ O script **recusa** instalar um PHP abaixo destas versões, que corrigem as falh
 - Windows 10 ou 11.
 - Ser administrador do computador (o Windows vai pedir permissão na tela).
 - O **winget**, que já vem no Windows atualizado. Para conferir, abra o "Prompt de Comando" e digite `winget --version`. Se aparecer um número, está ok; se não, instale o "Instalador de Aplicativo" pela Microsoft Store.
-- Se você usa **XAMPP** ou outro MySQL, desligue-o antes (eles disputam a mesma "porta", a 3306).
+- Se você usa **XAMPP** ou outro MySQL antigo, desligue-o antes: ele ocupa a mesma "porta" (3306) e o setup para avisando a versão.
 
 **Linux**
 - Ubuntu 22.04/24.04, Debian 11/12/13, AlmaLinux/Rocky 8 a 10 ou Fedora.
 - A senha do seu usuário (para o `sudo`).
+
+### Já tem alguma peça instalada?
+O setup **confere antes de instalar**. Se a peça já existe numa versão aceita, mesmo instalada por outro caminho, ele mostra "nada a fazer" e não mexe nela. Rodar de novo é seguro: só o que falta ou está desatualizado muda.
+
+| Peça | Aceita a que já existe quando | Se não aceitar |
+|---|---|---|
+| PHP | é do ramo escolhido (8.4 por padrão) e da versão corrigida ou acima: 8.2.35, 8.3.36, 8.4.27 ou 8.5.12 | instala o próprio |
+| Composer | o comando `composer` existe | instala |
+| Banco de dados | MariaDB 10.11+ ou MySQL 8.4+ | para com erro dizendo a versão encontrada (não instala um segundo banco na mesma porta) |
+| Node | o nvm já tem as versões pedidas | instala só as que faltam (o Node antigo do instalador MSI continua sendo oferecido para remoção) |
+| pnpm | já existe o pnpm standalone | instala |
+| Python | 3.10 ou mais novo | Windows: instala o 3.14; Linux: avisa |
+| Claude Code | o comando `claude` existe | instala |
+| Skills e regras | são iguais às do kit | copia só as que mudaram; o `CLAUDE.md` só é gravado se o bloco mudou |
 
 ---
 
@@ -264,34 +278,38 @@ php -S localhost:8000    # sobe um site PHP local em http://localhost:8000
 
 ## 9. Claude Code com skills prontas
 
-**Em resumo:** depois do setup, em **qualquer** pasta de projeto em que você abrir o terminal e digitar `claude`, ele já sabe as regras de segurança, banco de dados e design, e tem 24 skills à mão. Você não precisa chamar nenhuma: o Claude consulta a skill certa quando o assunto aparece. Se quiser forçar, peça pelo nome, por exemplo *"use a skill ship-gate antes de publicar"*.
+**Em resumo:** depois do setup, em **qualquer** pasta de projeto em que você abrir o terminal e digitar `claude`, ele já sabe as regras de segurança, banco de dados e design, e tem 30 skills à mão. Você não precisa chamar nenhuma: o Claude consulta a skill certa quando o assunto aparece. Se quiser forçar, peça pelo nome, por exemplo *"use a skill ship-gate antes de publicar"*.
 
 As skills ficam na sua pasta de usuário (`~/.claude`), e não dentro de cada projeto. Por isso valem para todos os projetos, inclusive os que você ainda vai criar.
 
 ### As regras que valem sempre
 O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no começo de toda conversa. O texto completo está em [`claude/CLAUDE.md`](claude/CLAUDE.md). Resumindo:
+- projeto novo começa com `AGENTS.md` (comandos e regras), `CONTEXT.md` (regras de negócio) e `docs/adr/` (decisões difíceis de desfazer, com os trade-offs);
 - a validação que protege é feita no servidor; o navegador só mostra e consome dados, sem nada sensível;
 - SQL só com prepared statements, saída HTML escapada, CSRF nos formulários, senha com hash, cookies seguros e rate limit no login;
+- senhas e chaves só em variáveis de ambiente, fora do Git; o Claude nunca abre nem mostra o `.env`;
 - mobile first: o site é pensado primeiro para o celular;
 - nada de query dentro de loop (N+1); a escolha entre subquery e JOIN se faz pelo `EXPLAIN`;
 - toda chamada a API externa tem tempo limite, novas tentativas e plano B;
 - mudanças pequenas, sem inventar funções, e código encurtado só quando fica mais claro;
 - antes de publicar: revisão de segurança e a sua aprovação.
 
-### As 24 skills
+### As 30 skills
 | Para quê | Skills |
 |---|---|
+| Começar um projeto | `project-init` (cria e confere `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem), `grill-with-docs` (confronta um plano com as regras de negócio e as decisões registradas) |
 | O Claude trabalhar com cuidado | `karpathy-coder` (muda só o que foi pedido), `strict-api` (não inventa funções), `minimalist` (reaproveita antes de criar), `zero-hallucination-coder` (roteiro para funcionalidades grandes) |
 | Entender o pedido | `grill-me` (pergunta até ficar claro), `fable-goal` (transforma uma explicação solta num pedido claro) |
-| Segurança | `ship-gate` (checklist antes de publicar), `code-reviewer` (revisão, com regras para PHP), `senior-backend` (APIs, login e proteção), `security-pen-testing` (auditoria OWASP), `dependency-auditor` (bibliotecas com falhas), `skill-security-auditor` (confere skills novas antes de instalar) |
+| Segurança | `php-hostinger-security` (PHP seguro na hospedagem compartilhada, com verificador), `secrets-guard` (senhas e chaves fora do Git e do navegador, sem abrir o `.env`), `ship-gate` (checklist antes de publicar), `code-reviewer` (revisão, com regras para PHP), `senior-backend` (APIs, login e proteção), `security-pen-testing` (auditoria OWASP), `dependency-auditor` (bibliotecas com falhas), `skill-security-auditor` (confere skills novas antes de instalar) |
 | Banco de dados e velocidade | `sql-database-assistant` (acha queries lentas ou perigosas), `database-designer` (tabelas e índices), `performance-profiler` (mede antes de mexer) |
-| Visual | `frontend-design` (visual com identidade própria, sem cara de IA), `ui-design-system` (cores, fontes e espaçamentos), `a11y-audit` (acessibilidade e contraste) |
+| Visual | `frontend-design` (visual com identidade própria, sem cara de IA), `mobile-first-design` (confere responsividade e "cara de template"), `ui-design-system` (cores, fontes e espaçamentos), `a11y-audit` (acessibilidade e contraste) |
+| Vender para clientes | `client-site-demos` (demonstração do site do cliente a partir de um briefing, marcada como demo e fora do Google) |
 | Revisão e entrega | `human-gate` (página para você aprovar), `red-green-proof` (prova que o bug foi corrigido), `code-tour` (explica o código), `full-page-screenshot` (print da página inteira), `session-handoff` (resumo para continuar em outra conversa), `write-a-skill` (cria skills e templates seus) |
 
-De onde vem cada uma e as licenças: [`claude/THIRD_PARTY.md`](claude/THIRD_PARTY.md).
+Cinco delas foram escritas para este kit (`php-hostinger-security`, `mobile-first-design`, `client-site-demos`, `project-init`, `secrets-guard`); as outras são cópias de repositórios públicos, sem os arquivos de teste. De onde vem cada uma e as licenças: [`claude/THIRD_PARTY.md`](claude/THIRD_PARTY.md).
 
 ### Atualizar, personalizar e manter o que é seu
-- **Atualizar:** `git pull` na pasta do dev-setup e rode o setup de novo. Só as skills instaladas por ele são trocadas.
+- **Atualizar:** `git pull` na pasta do dev-setup e rode o setup de novo. Só as skills instaladas por ele e que mudaram são trocadas; arquivos que saíram do kit somem também da sua cópia.
 - **Skills suas não são tocadas:** cada skill do setup tem um arquivo `.dev-setup` dentro. Se já existir uma skill sua com o mesmo nome, o setup mantém a sua e avisa.
 - **Quer mudar uma skill do kit?** Copie a pasta com outro nome e mude a cópia. A original é substituída a cada execução.
 - **Regras suas:** escreva no `~/.claude/CLAUDE.md` **fora** do bloco entre `<!-- dev-setup:inicio -->` e `<!-- dev-setup:fim -->`. Só esse bloco é reescrito.
@@ -406,7 +424,8 @@ rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
 - `session.upload_progress.enabled = 0` é a mitigação que o PHP recomendou em 23/10/2026 para a CVE-2026-115560, que ainda não tem versão corrigida.
 - O MariaDB só aceita conexões do próprio computador (`127.0.0.1`).
 - O instalador oficial do Claude Code confere o SHA256 do programa antes de instalar.
-- As skills são cópias fixas de repositórios públicos, sem nada baixado na hora. O que está na pasta `claude/` é exatamente o que vai para o seu computador.
+- As skills são arquivos fixos (cópias de repositórios públicos e cinco escritas para o kit), sem nada baixado na hora. O que está na pasta `claude/` é exatamente o que vai para o seu computador.
+- O `.gitignore` deste repositório deixa fora do Git o cache do Python, o `.env` (mantendo o `.env.example`), chaves e certificados (`*.pem`, `*.key`, `id_rsa*`), arquivos de credencial de nuvem e dumps de banco.
 
 ---
 
@@ -421,7 +440,9 @@ rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
   - skill que saiu do kit removida;
   - regras do usuário mantidas antes e depois do bloco;
   - `CLAUDE.md` inexistente.
+- **Conferir antes de instalar, em 27/10/2026**: a lógica de versões foi rodada isoladamente no Windows e no Git Bash, com versões simuladas (PHP corrigido e não corrigido, MariaDB 10.4 recusado e 11.4 aceito, MySQL 8.0 recusado e 8.4 aceito, Node com versões faltando, pnpm do npm não aceito). A instalação real de PHP, MariaDB e nvm por cima de peças já existentes ainda não foi feita.
 - **Instalação do Python e do Claude Code pelo setup**: ainda não testada, porque a máquina de teste já tinha os dois. O setup só reconheceu e pulou.
+- **Skills escritas para o kit, em 28/10/2026**: os scripts das cinco foram rodados em pastas temporárias no Windows (Python 3.14), e as cinco passam no checklist da `write-a-skill`. Nenhum resultado desses testes fica no repositório.
 
 ---
 

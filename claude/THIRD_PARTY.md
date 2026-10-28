@@ -1,6 +1,6 @@
 # Origem e licenças das skills
 
-As pastas em `skills/` são cópias, sem alteração, de dois repositórios. Para atualizar, copie de novo as mesmas pastas e troque o commit abaixo.
+As pastas em `skills/` vêm de dois repositórios ou foram escritas para este kit. Para atualizar as copiadas, copie de novo as mesmas pastas, troque o commit abaixo e reaplique as alterações listadas.
 
 ## alirezarezvani/claude-skills (MIT)
 Commit `5434623a`. Licença em [`licenses/claude-skills-MIT.txt`](licenses/claude-skills-MIT.txt) (© 2025 Alireza Rezvani).
@@ -11,6 +11,7 @@ Commit `5434623a`. Licença em [`licenses/claude-skills-MIT.txt`](licenses/claud
 | strict-api | `engineering/strict-api` | |
 | minimalist | `engineering/minimalist` | |
 | grill-me | `engineering/grill-me/skills/grill-me` | derivada de Matt Pocock, mattpocock/skills (MIT) |
+| grill-with-docs | `engineering/grill-with-docs/skills/grill-with-docs` | derivada de Matt Pocock, mattpocock/skills (MIT) |
 | zero-hallucination-coder | `engineering/zero-hallucination-coder/skills/zero-hallucination-coder` | contribuição de mehanshbarthwal-lab |
 | ship-gate | `engineering/skills/ship-gate` | |
 | code-reviewer | `engineering-team/skills/code-reviewer` | |
@@ -31,9 +32,26 @@ Commit `5434623a`. Licença em [`licenses/claude-skills-MIT.txt`](licenses/claud
 | session-handoff | `productivity/handoff/skills/session-handoff` | inspirada em Matt Pocock |
 | fable-goal | `productivity/fable-goal/skills/fable-goal` | de duncan-buildroom/freeskills ("Free to use and modify") |
 
+### Alterações feitas nas cópias
+
+- **Sem arquivos de teste:** removidos `expected_outputs/` (a11y-audit, code-reviewer, database-designer, dependency-auditor, karpathy-coder), os exemplos de entrada usados só em teste (`a11y-audit/assets/sample-component.tsx`, `code-reviewer/assets/sample_*`, `dependency-auditor/assets/sample_*`, `test-inventory.json`, `test-project/`) e as linhas das docs que citavam esses arquivos. Os `assets/sample_*` do database-designer ficaram, porque o fluxo da skill manda copiá-los como formato de entrada.
+- **grill-with-docs:** a seção "Companion" do `SKILL.md` citava um agente e um comando que só existem no plugin original; foi trocada por uma nota sobre a project-init.
+
 ## anthropics/skills (Apache-2.0)
 Commit `dbd4588`.
 
 | Skill | Pasta de origem | Licença |
 |---|---|---|
 | frontend-design | `skills/frontend-design` | `skills/frontend-design/LICENSE.txt` |
+
+## Escritas para este kit
+
+Sem código de terceiros. Os scripts usam só a biblioteca padrão do Python (a secrets-guard usa também o comando `git`).
+
+| Skill | O que faz |
+|---|---|
+| php-hostinger-security | receitas de PHP seguro para hospedagem compartilhada + scanner (SQL injection, XSS, CSRF, segredos, N+1) |
+| mobile-first-design | regras mobile first e contra a "cara de IA" + verificador de HTML/CSS |
+| client-site-demos | demonstração do site do cliente a partir de um briefing + verificador da demo |
+| project-init | cria e confere `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem |
+| secrets-guard | confere com o git se credenciais estão fora do repositório, sem abrir o `.env` |

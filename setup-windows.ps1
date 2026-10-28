@@ -7,6 +7,9 @@
     - Python (para os scripts das skills) e Claude Code
     - Skills e regras do Claude em ~\.claude: valem em qualquer projeto em que voce rodar "claude"
 
+  Cada etapa confere antes: se a pessoa ja tem a peca na versao certa (mesmo instalada por
+  outro meio, como XAMPP), nao instala nem muda nada. So instala o que falta ou esta velho.
+
   Rode pelo setup-windows.bat (ele pede admin). Direto num PowerShell como admin:
     .\setup-windows.ps1
     .\setup-windows.ps1 -PhpBranch 8.5 -NodeDefault 26
@@ -30,6 +33,9 @@ $ProgressPreference = 'SilentlyContinue'
 
 # Primeira versao corrigida de cada ramo (advisory do PHP de 21/10/2026)
 $PhpMinFixed = @{ '8.2' = '8.2.35'; '8.3' = '8.3.36'; '8.4' = '8.4.27'; '8.5' = '8.5.12' }
+# Banco ja instalado so serve a partir das linhas com suporte em out/2026 (LTS)
+$DbMin = @{ MariaDB = [version]'10.11'; MySQL = [version]'8.4' }
+$PythonMin = [version]'3.10'
 $EnvKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
 $Temp = Join-Path $env:TEMP 'dev-setup'
 $Web = New-Object Net.WebClient
@@ -92,9 +98,19 @@ function Update-SessionEnv {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 }
 
-function Install-Php {
-    Step "PHP $PhpBranch"
+# Versao de um php.exe ('' se nao existir ou nao rodar)
+function Get-PhpVersion([string]$Exe) {
+    if (-not $Exe -or -not (Test-Path $Exe)) { return '' }
+    try { "$(& $Exe -r 'echo PHP_VERSION;' 2>$null)" } catch { '' }
+}
 
+# Versao certa = ramo pedido e nao abaixo da primeira versao corrigida desse ramo
+function Test-PhpOk([string]$Version) {
+    if ($Version -notmatch '^(\d+\.\d+)\.(\d+)') { return $false }
+    ($Matches[1] -eq $PhpBranch) -and ([version]"$($Matches[1]).$($Matches[2])" -ge [version]$PhpMinFixed[$PhpBranch])
+}
+
+function Install-PhpBuild([string]$PhpDir) {
     # PHP 8.x para Windows precisa do Visual C++ 2015-2022 (14.3x+)
     $vc = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64' -ErrorAction SilentlyContinue
     if (-not $vc -or $vc.Installed -ne 1 -or $vc.Minor -lt 30) { Install-WingetPackage 'Microsoft.VCRedist.2015+.x64' }
@@ -108,52 +124,79 @@ function Install-Php {
     if ([version]$version -lt [version]$PhpMinFixed[$PhpBranch]) {
         throw "A ultima build do PHP $PhpBranch ($version) ainda e vulneravel; minimo $($PhpMinFixed[$PhpBranch])"
     }
+    $zipFile = Join-Path $Temp $zip.path
+    Write-Host "Baixando $($zip.path)..."
+    $Web.DownloadFile("https://downloads.php.net/~windows/releases/$($zip.path)", $zipFile)
+    Assert-Sha256 $zipFile $zip.sha256
+    Expand-Archive $zipFile -DestinationPath $PhpDir -Force   # preserva php.ini (ele nao vem no zip)
 
-    $phpDir = Join-Path $PhpRoot $PhpBranch
-    $phpExe = Join-Path $phpDir 'php.exe'
-    $installed = if (Test-Path $phpExe) { & $phpExe -r 'echo PHP_VERSION;' } else { '' }
-    if ($installed -eq $version) {
-        Write-Host "PHP $version ja instalado em $phpDir"
-    } else {
-        $zipFile = Join-Path $Temp $zip.path
-        Write-Host "Baixando $($zip.path)..."
-        $Web.DownloadFile("https://downloads.php.net/~windows/releases/$($zip.path)", $zipFile)
-        Assert-Sha256 $zipFile $zip.sha256
-        Expand-Archive $zipFile -DestinationPath $phpDir -Force   # preserva php.ini (ele nao vem no zip)
-    }
-
-    $ini = Join-Path $phpDir 'php.ini'
+    $ini = Join-Path $PhpDir 'php.ini'
     if (-not (Test-Path $ini)) {
-        $text = [IO.File]::ReadAllText((Join-Path $phpDir 'php.ini-development'))
-        $text = $text -replace '(?m)^;\s*extension_dir\s*=\s*"ext"', ('extension_dir = "' + (Join-Path $phpDir 'ext') + '"')
+        $text = [IO.File]::ReadAllText((Join-Path $PhpDir 'php.ini-development'))
+        $text = $text -replace '(?m)^;\s*extension_dir\s*=\s*"ext"', ('extension_dir = "' + (Join-Path $PhpDir 'ext') + '"')
         foreach ($ext in 'curl', 'fileinfo', 'gd', 'intl', 'mbstring', 'mysqli', 'openssl', 'pdo_mysql', 'sodium', 'zip') {
             $text = $text -replace "(?m)^;extension=$ext(?=\r?$)", "extension=$ext"
         }
         [IO.File]::WriteAllText($ini, $text)
     }
-    # Mitigacao que o PHP recomendou em 23/10/2026 para a CVE-2026-115560 (ainda sem release)
-    $text = [IO.File]::ReadAllText($ini)
-    if ($text -notmatch '(?m)^session\.upload_progress\.enabled\s*=\s*0') {
-        [IO.File]::AppendAllText($ini, "`r`n; dev-setup: mitigacao recomendada pelo PHP (CVE-2026-115560)`r`nsession.upload_progress.enabled = 0`r`n")
-    }
+}
 
-    # Composer (phar + .bat na pasta do PHP, que ja vai estar no PATH)
-    $phar = Join-Path $phpDir 'composer.phar'
+function Install-Php {
+    Step "PHP $PhpBranch"
+    $phpDir = Join-Path $PhpRoot $PhpBranch
+    $phpExe = Join-Path $phpDir 'php.exe'
+
+    # O php que o terminal ja usa (deste setup, XAMPP, Laragon...) esta na versao certa? Nao instala nada
+    $active = Get-Command php.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($active -and (Test-PhpOk (Get-PhpVersion $active.Source))) {
+        $script:PhpExe = $active.Source
+        Write-Host "PHP $(Get-PhpVersion $active.Source) ja instalado em $($active.Source): nada a fazer"
+    } else {
+        if (Test-PhpOk (Get-PhpVersion $phpExe)) {
+            Write-Host "PHP $(Get-PhpVersion $phpExe) ja instalado em $phpDir; so falta ir para a frente do PATH"
+        } else {
+            Install-PhpBuild $phpDir
+        }
+        # Na frente do PATH para ganhar de PHPs antigos (XAMPP etc.); tira outros ramos de $PhpRoot
+        Set-PathEntry $phpDir -Prepend -RemoveUnder $PhpRoot
+        $final = Get-PhpVersion $phpExe
+        if (-not (Test-PhpOk $final)) { throw "PHP $final instalado continua vulneravel" }
+        $script:PhpExe = $phpExe
+        Write-Host "PHP $final OK (corrigido) em $phpDir"
+    }
+    Install-Composer
+    Test-PhpConfig
+}
+
+# Composer (phar + .bat na pasta do PHP, que ja esta no PATH). Se ja existir, nao mexe.
+function Install-Composer {
+    $composer = Get-Command composer -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($composer) { Write-Host "Composer ja instalado em $($composer.Source): nada a fazer"; return }
+    $dir = Split-Path $script:PhpExe
+    $phar = Join-Path $dir 'composer.phar'
     $Web.DownloadFile('https://getcomposer.org/download/latest-stable/composer.phar', $phar)
     $sha = $Web.DownloadString('https://getcomposer.org/download/latest-stable/composer.phar.sha256')
     Assert-Sha256 $phar ($sha -split '\s+')[0]
-    [IO.File]::WriteAllText((Join-Path $phpDir 'composer.bat'), "@`"%~dp0php.exe`" `"%~dp0composer.phar`" %*`r`n")
+    [IO.File]::WriteAllText((Join-Path $dir 'composer.bat'), "@`"%~dp0php.exe`" `"%~dp0composer.phar`" %*`r`n")
+    Write-Host "Composer instalado em $dir"
+}
 
-    # Na frente do PATH para ganhar de PHPs antigos (XAMPP etc.); tira outros ramos de $PhpRoot
-    Set-PathEntry $phpDir -Prepend -RemoveUnder $PhpRoot
-
-    $final = & $phpExe -r 'echo PHP_VERSION;'
-    if ([version]$final -lt [version]$PhpMinFixed[$PhpBranch]) { throw "PHP $final instalado continua vulneravel" }
-    $modules = & $phpExe -m
+# Confere extensoes e a mitigacao da CVE-2026-115560. So edita o php.ini do PHP deste setup;
+# num PHP de fora (XAMPP etc.) apenas avisa o que falta.
+function Test-PhpConfig {
+    $modules = & $script:PhpExe -m
     foreach ($m in 'mysqli', 'pdo_mysql', 'mbstring', 'intl') {
-        if ($modules -notcontains $m) { Warn "extensao $m nao carregou; confira $ini" }
+        if ($modules -notcontains $m) { Warn "extensao $m nao esta ativa no PHP $($script:PhpExe)" }
     }
-    Write-Host "PHP $final OK (corrigido) em $phpDir"
+    # Mitigacao que o PHP recomendou em 23/10/2026 para a CVE-2026-115560 (ainda sem release)
+    if ("$(& $script:PhpExe -r "echo ini_get('session.upload_progress.enabled');")" -ne '1') { return }
+    $ini = "$(& $script:PhpExe -r 'echo php_ini_loaded_file();')"
+    if ($ini -and $script:PhpExe.StartsWith($PhpRoot.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        [IO.File]::AppendAllText($ini, "`r`n; dev-setup: mitigacao recomendada pelo PHP (CVE-2026-115560)`r`nsession.upload_progress.enabled = 0`r`n")
+        Write-Host "Mitigacao da CVE-2026-115560 aplicada em $ini"
+    } else {
+        Warn "adicione 'session.upload_progress.enabled = 0' ao php.ini ($ini) para mitigar a CVE-2026-115560"
+    }
 }
 
 # Pacotes globais instalados com o Node do MSI (ficam em %APPDATA%\npm\node_modules)
@@ -171,6 +214,23 @@ function Get-MsiNpmGlobals {
     }
 }
 
+# Linhas do Node (22, 24...) que ainda nao tem nenhuma versao instalada no nvm
+function Get-MissingNodeMajors {
+    foreach ($major in $NodeMajors) {
+        $dirs = if ($env:NVM_HOME) { @(Get-ChildItem $env:NVM_HOME -Directory -Filter "v$major.*" -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path (Join-Path $_.FullName 'node.exe') }) } else { @() }
+        if (-not $dirs) { $major }
+    }
+}
+
+# Linha (major) do Node ativo no link do nvm, ou 0
+function Get-ActiveNodeMajor {
+    if (-not $env:NVM_SYMLINK) { return 0 }
+    $exe = Join-Path $env:NVM_SYMLINK 'node.exe'
+    if (-not (Test-Path $exe)) { return 0 }
+    if ("$(& $exe -v)" -match '^v(\d+)\.') { [int]$Matches[1] } else { 0 }
+}
+
 function Install-Node {
     Step "Node.js $($NodeMajors -join ', ') (padrao $NodeDefault) via nvm-windows"
 
@@ -178,6 +238,15 @@ function Install-Node {
     $msiNode = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
         'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
         Where-Object { $_.DisplayName -eq 'Node.js' -and $_.WindowsInstaller -eq 1 })
+
+    # Tudo ja certo (nvm, as linhas pedidas e a padrao ativa)? Nao instala nada
+    Update-SessionEnv
+    $nvmReady = $env:NVM_HOME -and (Test-Path (Join-Path $env:NVM_HOME 'nvm.exe'))
+    if ($nvmReady -and -not $msiNode -and -not @(Get-MissingNodeMajors) -and (Get-ActiveNodeMajor) -eq $NodeDefault) {
+        Write-Host "Node $($NodeMajors -join ', ') ja instalados via nvm (padrao $NodeDefault): nada a fazer"
+        return
+    }
+
     # Ao desinstalar, o MSI tira %APPDATA%\npm do PATH: os globais somem mesmo ficando no disco
     foreach ($node in $msiNode) {
         $script:MsiGlobals = @(Get-MsiNpmGlobals)
@@ -196,19 +265,27 @@ function Install-Node {
     if (-not $env:NVM_HOME) { throw 'NVM_HOME nao definido depois de instalar o nvm-windows' }
     $nvm = Join-Path $env:NVM_HOME 'nvm.exe'
 
-    # Resolve a ultima versao de cada major (o index ja vem do mais novo para o mais velho)
-    $index = Invoke-RestMethod 'https://nodejs.org/dist/index.json'
-    $versions = @{}
-    foreach ($major in $NodeMajors) {
-        $latest = $index | Where-Object { $_.version -like "v$major.*" } | Select-Object -First 1
-        if (-not $latest) { throw "Node $major nao encontrado em nodejs.org" }
-        $versions[$major] = $latest.version.TrimStart('v')
-        & $nvm install $versions[$major]
-        if (-not (Test-Path (Join-Path $env:NVM_HOME "v$($versions[$major])\node.exe"))) {
-            throw "nvm install $($versions[$major]) falhou"
+    # Instala so as linhas que faltam, na ultima versao de cada (o index vem do mais novo para o mais velho)
+    $missing = @(Get-MissingNodeMajors)
+    if ($missing) {
+        $index = Invoke-RestMethod 'https://nodejs.org/dist/index.json'
+        foreach ($major in $missing) {
+            $latest = $index | Where-Object { $_.version -like "v$major.*" } | Select-Object -First 1
+            if (-not $latest) { throw "Node $major nao encontrado em nodejs.org" }
+            $version = $latest.version.TrimStart('v')
+            & $nvm install $version
+            if (-not (Test-Path (Join-Path $env:NVM_HOME "v$version\node.exe"))) { throw "nvm install $version falhou" }
         }
     }
-    & $nvm use $versions[$NodeDefault]
+    $present = @($NodeMajors | Where-Object { $missing -notcontains $_ })
+    if ($present) { Write-Host "Node $($present -join ', ') ja estava(m) instalado(s): mantido(s)" }
+
+    # Ativa a padrao (a versao mais nova instalada dessa linha), so se ainda nao for a ativa
+    if ((Get-ActiveNodeMajor) -ne $NodeDefault) {
+        $default = Get-ChildItem $env:NVM_HOME -Directory -Filter "v$NodeDefault.*" |
+            Sort-Object { [version]$_.Name.TrimStart('v') } -Descending | Select-Object -First 1
+        & $nvm use $default.Name.TrimStart('v')
+    }
     $nodeExe = Join-Path $env:NVM_SYMLINK 'node.exe'
     if (-not (Test-Path $nodeExe)) { throw "nvm use falhou: $nodeExe nao existe" }
     Write-Host "Node padrao: $(& $nodeExe -v)"
@@ -218,17 +295,24 @@ function Install-Node {
 # mais Corepack) e os globais dele ficam em PNPM_HOME, valendo para todas as versoes do Node
 function Install-Pnpm {
     Step 'pnpm (no lugar do npm)'
-    Install-WingetPackage 'pnpm.pnpm'
-    # Mesmo PNPM_HOME que o 'pnpm setup' usa; no pnpm 11+ os globais ficam em PNPM_HOME\bin
-    $pnpmHome = Join-Path $env:LOCALAPPDATA 'pnpm'
-    $pnpmBin = Join-Path $pnpmHome 'bin'
-    New-Item -ItemType Directory -Force $pnpmBin | Out-Null
-    [Environment]::SetEnvironmentVariable('PNPM_HOME', $pnpmHome, 'User')
-    Set-PathEntry $pnpmBin -User -Prepend
-    Update-SessionEnv
+    # So vale o pnpm standalone (pnpm.exe): o que vem do npm ou do corepack (pnpm.cmd) depende de
+    # uma versao especifica do Node e some ao trocar de versao no nvm
     $pnpm = Get-Command pnpm.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $pnpm) { throw 'pnpm nao ficou no PATH depois do winget' }
-    Write-Host "pnpm $(& $pnpm.Source --version) em $($pnpm.Source)"
+    if ($pnpm) {
+        Write-Host "pnpm $(& $pnpm.Source --version) ja instalado em $($pnpm.Source): nada a fazer"
+    } else {
+        Install-WingetPackage 'pnpm.pnpm'
+        # Mesmo PNPM_HOME que o 'pnpm setup' usa; no pnpm 11+ os globais ficam em PNPM_HOME\bin
+        $pnpmHome = Join-Path $env:LOCALAPPDATA 'pnpm'
+        $pnpmBin = Join-Path $pnpmHome 'bin'
+        New-Item -ItemType Directory -Force $pnpmBin | Out-Null
+        [Environment]::SetEnvironmentVariable('PNPM_HOME', $pnpmHome, 'User')
+        Set-PathEntry $pnpmBin -User -Prepend
+        Update-SessionEnv
+        $pnpm = Get-Command pnpm.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $pnpm) { throw 'pnpm nao ficou no PATH depois do winget' }
+        Write-Host "pnpm $(& $pnpm.Source --version) em $($pnpm.Source)"
+    }
 
     # Globais que existiam no Node do MSI (o proprio pnpm ja esta coberto pelo standalone)
     $pkgs = @($script:MsiGlobals | Where-Object { $_ -and $_ -notmatch '^pnpm@' })
@@ -238,12 +322,53 @@ function Install-Pnpm {
     }
 }
 
+# Tipo e versao de um servidor de banco pelo executavel (mysqld/mariadbd --version)
+function Get-DbServerInfo([string]$Exe) {
+    $out = "$(& $Exe --version 2>$null)"
+    if ($out -notmatch 'Ver\s+(\d+\.\d+\.\d+)') { return $null }
+    $version = [version]$Matches[1]   # le antes do proximo -match, que sobrescreve $Matches
+    $kind = if ($out -match 'MariaDB') { 'MariaDB' } else { 'MySQL' }
+    [pscustomobject]@{ Kind = $kind; Version = $version }
+}
+
+# Outro MySQL/MariaDB ja instalado: primeiro quem escuta na 3306 (XAMPP etc.), depois servicos
+function Find-OtherDbServer {
+    $listen = Get-NetTCPConnection -LocalPort 3306 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($listen) {
+        $proc = Get-Process -Id $listen.OwningProcess
+        return [pscustomobject]@{ Exe = $proc.Path; Where = "processo $($proc.Name) na porta 3306"; Running = $true }
+    }
+    $svc = Get-CimInstance Win32_Service | Where-Object { $_.Name -ne 'MariaDB' -and $_.PathName -match '(mysqld|mariadbd)(\.exe)?' } |
+        Select-Object -First 1
+    if ($svc) {
+        $exe = [regex]::Match($svc.PathName, '^"?([^"]+?\.exe)').Groups[1].Value
+        return [pscustomobject]@{ Exe = $exe; Where = "servico $($svc.Name)"; Running = ($svc.State -eq 'Running') }
+    }
+}
+
+function Test-DbLocalOnly {
+    $open = Get-NetTCPConnection -LocalPort 3306 -State Listen -ErrorAction SilentlyContinue |
+        Where-Object { $_.LocalAddress -in '0.0.0.0', '::' }
+    if ($open) { Warn 'o banco aceita conexoes de outros computadores; para so local, use bind-address=127.0.0.1 na config dele' }
+}
+
 function Install-MariaDB {
-    Step 'MariaDB'
+    Step 'Banco de dados (MariaDB)'
     $svc = Get-CimInstance Win32_Service -Filter "Name='MariaDB'"
     if (-not $svc) {
-        $busy = Get-NetTCPConnection -LocalPort 3306 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($busy) { throw "Porta 3306 ja em uso por $((Get-Process -Id $busy.OwningProcess).Name) (XAMPP/MySQL?). Pare esse servico e rode de novo." }
+        # Ja tem outro MySQL/MariaDB? Se a versao tiver suporte, usa ele e nao instala nada
+        $other = Find-OtherDbServer
+        if ($other) {
+            $info = Get-DbServerInfo $other.Exe
+            if (-not $info) { throw "Achei um banco ($($other.Where), $($other.Exe)), mas nao consegui ler a versao dele" }
+            if ($info.Version -lt $DbMin[$info.Kind]) {
+                throw "$($info.Kind) $($info.Version) ($($other.Where)) e antigo; o minimo e MariaDB 10.11 ou MySQL 8.4. Atualize ou desligue esse banco e rode de novo."
+            }
+            Write-Host "$($info.Kind) $($info.Version) ja instalado ($($other.Where)): nada a fazer"
+            if (-not $other.Running) { Warn 'esse banco esta parado; inicie o servico antes de usar' }
+            Test-DbLocalOnly
+            return
+        }
 
         $password = $env:MARIADB_ROOT_PASSWORD
         if (-not $password) {
@@ -263,13 +388,18 @@ function Install-MariaDB {
     # Ex.: "C:\Program Files\MariaDB 13.0\bin\mysqld.exe" "--defaults-file=C:\...\data\my.ini" "MariaDB"
     $binDir = Split-Path ([regex]::Match($svc.PathName, '^"?([^"]+?\.exe)').Groups[1].Value)
     $myIni = [regex]::Match($svc.PathName, '--defaults-file=([^"]+)').Groups[1].Value
+    $changed = [bool]$bootstrap
     if ($myIni -and (Test-Path $myIni)) {
         $text = [IO.File]::ReadAllText($myIni)
         if ($text -notmatch '(?m)^\s*bind-address') {
             [IO.File]::WriteAllText($myIni, ($text -replace '(?m)^\[mysqld\](?=\r?$)', "[mysqld]`r`nbind-address=127.0.0.1"))
+            $changed = $true
         }
     }
-    Restart-Service MariaDB
+    # So reinicia se a config mudou; se ja estava certo e rodando, nao mexe
+    if ($changed) { Restart-Service MariaDB }
+    elseif ((Get-Service MariaDB).Status -ne 'Running') { Start-Service MariaDB }
+    else { Write-Host 'MariaDB ja instalado e configurado: nada a fazer' }
 
     if ($bootstrap) {
         $client = Join-Path $binDir 'mariadb.exe'
@@ -292,21 +422,38 @@ function Get-RealPython {
         Where-Object { $_.Source -notlike '*\Microsoft\WindowsApps\*' } | Select-Object -First 1
 }
 
+# Versao (major.minor) de um python.exe, ou $null
+function Get-PythonVersion($Python) {
+    if (-not $Python) { return $null }
+    $v = "$(& $Python.Source -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null)"
+    if ($v -match '^\d+\.\d+$') { [version]$v } else { $null }
+}
+
 function Install-Python {
-    Step 'Python (scripts das skills)'
-    if (-not (Get-RealPython)) {
-        Install-WingetPackage 'Python.Python.3.14' 'PrependPath=1'
-        Update-SessionEnv
-    }
+    Step "Python $PythonMin ou mais novo (scripts das skills)"
     $python = Get-RealPython
-    if (-not $python) { throw 'Python instalado, mas o python.exe nao ficou no PATH' }
-    Write-Host "$(& $python.Source --version) em $($python.Source)"
+    $version = Get-PythonVersion $python
+    if ($version -and $version -ge $PythonMin) {
+        Write-Host "Python $version ja instalado em $($python.Source): nada a fazer"
+        return
+    }
+    if ($version) { Warn "Python $version em $($python.Source) e antigo para as skills; instalando o 3.14" }
+    Install-WingetPackage 'Python.Python.3.14' 'PrependPath=1'
+    Update-SessionEnv
+    $python = Get-RealPython
+    $version = Get-PythonVersion $python
+    if (-not $version) { throw 'Python instalado, mas o python.exe nao ficou no PATH' }
+    if ($version -lt $PythonMin) { Warn "o python do PATH continua sendo o $version ($($python.Source)); tire ele do PATH" }
+    Write-Host "Python $version em $($python.Source)"
 }
 
 function Install-ClaudeCode {
     Step 'Claude Code'
+    # Ja tem Claude Code? Nao reinstala: ele se atualiza sozinho
     $claude = Get-Command claude.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $claude) {
+    if ($claude) {
+        Write-Host "Claude Code $(& $claude.Source --version) ja instalado em $($claude.Source): nada a fazer"
+    } else {
         # Instalador oficial: confere o SHA256 do binario e instala em %USERPROFILE%\.local\bin
         $installer = Join-Path $Temp 'claude-install.ps1'
         $Web.DownloadFile('https://claude.ai/install.ps1', $installer)
@@ -316,9 +463,8 @@ function Install-ClaudeCode {
         if (-not (Test-Path $exe)) { throw "Claude Code nao apareceu em $exe" }
         Set-PathEntry (Split-Path $exe) -User
         Update-SessionEnv
-        $claude = Get-Command $exe
+        Write-Host "Claude Code $(& $exe --version) instalado em $exe"
     }
-    Write-Host "Claude Code $(& $claude.Source --version) em $($claude.Source)"
     if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) {
         Warn 'Git nao encontrado. O Claude Code funciona melhor com ele: winget install --id Git.Git -e'
     }
@@ -340,7 +486,7 @@ function Install-ClaudeKit {
         }
     }
 
-    $count = 0
+    $count = 0; $same = 0
     foreach ($skill in $kit) {
         $dest = Join-Path $skillsDir $skill.Name
         if (Test-Path $dest) {
@@ -348,13 +494,15 @@ function Install-ClaudeKit {
                 Warn "Ja existe uma skill sua chamada '$($skill.Name)'; mantive a sua"
                 continue
             }
+            if (Test-SameTree $skill.FullName $dest) { $same++; continue }   # ja esta na versao do kit
             Remove-Item $dest -Recurse -Force
         }
         Copy-Item $skill.FullName $dest -Recurse
-        [IO.File]::WriteAllText((Join-Path $dest $KitMarker), "Instalada pelo dev-setup e substituida a cada execucao. Para editar, copie com outro nome.`r`n")
+        Get-ChildItem $dest -Recurse -Directory -Filter '__pycache__' | Remove-Item -Recurse -Force   # cache do Python nao vai junto
+        [IO.File]::WriteAllText((Join-Path $dest $KitMarker), "Instalada pelo dev-setup e substituida quando o kit mudar. Para editar, copie com outro nome.`r`n")
         $count++
     }
-    Write-Host "$count skills instaladas em $skillsDir"
+    Write-Host "Skills em $skillsDir`: $count instaladas ou atualizadas, $same ja estavam em dia"
 
     # Bloco entre os marcadores: troca no lugar se ja existir; senao, vai para o fim do arquivo
     $md = Join-Path $ClaudeHome 'CLAUDE.md'
@@ -368,8 +516,28 @@ function Install-ClaudeKit {
     } else {
         $text = $block
     }
-    [IO.File]::WriteAllText($md, $text + "`r`n", (New-Object Text.UTF8Encoding $false))
+    $text += "`r`n"
+    if ((Test-Path $md) -and [IO.File]::ReadAllText($md) -ceq $text) {
+        Write-Host "Regras do dev-setup ja em dia em $md`: nada a fazer"
+        return
+    }
+    [IO.File]::WriteAllText($md, $text, (New-Object Text.UTF8Encoding $false))
     Write-Host "Regras do dev-setup gravadas em $md"
+}
+
+# $true se as duas pastas tem os mesmos arquivos com o mesmo conteudo. Ignora o marcador e o
+# cache do Python (que aparece quando o Claude roda os scripts da skill)
+function Test-SameTree([string]$A, [string]$B) {
+    $list = {
+        param([string]$Root)
+        $base = (Resolve-Path $Root).Path.TrimEnd('\').Length
+        Get-ChildItem $Root -Recurse -File |
+            Where-Object { $_.Name -ne $KitMarker -and $_.FullName -notmatch '\\__pycache__\\' -and $_.Extension -ne '.pyc' } |
+            ForEach-Object {
+            $_.FullName.Substring($base).ToLowerInvariant() + '|' + (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+        } | Sort-Object
+    }
+    ((& $list $A) -join "`n") -ceq ((& $list $B) -join "`n")
 }
 
 try {
@@ -390,8 +558,7 @@ try {
 
     Send-EnvironmentChange
     Update-SessionEnv
-    $ourPhp = Join-Path (Join-Path $PhpRoot $PhpBranch) 'php.exe'
-    $others = @(Get-Command php.exe -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -ne $ourPhp })
+    $others = @(Get-Command php.exe -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -ne $script:PhpExe })
     foreach ($o in $others) { Warn "Outro php.exe no PATH: $($o.Source) (pode ser vulneravel; remova se nao usar)" }
 
     Step 'Pronto'

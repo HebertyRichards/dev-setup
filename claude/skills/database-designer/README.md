@@ -200,14 +200,10 @@ database-designer/
 │   ├── normalization_guide.md        # Normalization principles and patterns
 │   ├── index_strategy_patterns.md    # Index design and optimization guide
 │   └── database_selection_decision_tree.md # Database technology selection
-├── assets/                           # Sample files and test data
-│   ├── sample_schema.sql            # Sample DDL with various issues
-│   ├── sample_schema.json           # JSON schema definition
-│   └── sample_query_patterns.json   # Query patterns for index analysis
-└── expected_outputs/                 # Example tool outputs
-    ├── schema_analysis_sample.txt   # Sample schema analysis report
-    ├── index_optimization_sample.txt # Sample index recommendations
-    └── migration_sample.txt         # Sample migration plan
+└── assets/                           # Input formats to copy
+    ├── sample_schema.sql            # Sample DDL with various issues
+    ├── sample_schema.json           # JSON schema definition
+    └── sample_query_patterns.json   # Query patterns for index analysis
 ```
 
 ## JSON Schema Format

@@ -393,15 +393,6 @@ else
 fi
 ```
 
-## Sample Files
-
-The `assets/` directory contains sample dependency files for testing:
-
-- `sample_package.json`: Node.js project with various dependencies
-- `sample_requirements.txt`: Python project dependencies
-- `sample_go.mod`: Go module dependencies
-
-The `expected_outputs/` directory contains example reports showing the expected format and content.
 
 ## Advanced Usage
 
@@ -512,8 +503,6 @@ python scripts/dep_scanner.py /your/project
 
 - [SKILL.md](SKILL.md): Comprehensive skill documentation
 - [references/](references/): Best practices and compatibility guides
-- [assets/](assets/): Sample dependency files for testing
-- [expected_outputs/](expected_outputs/): Example reports and outputs
 
 ## License
 

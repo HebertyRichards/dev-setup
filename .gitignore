@@ -1,0 +1,23 @@
+# Cache que o Python cria ao rodar os scripts das skills
+__pycache__/
+*.py[cod]
+
+# Segredos e configuracao local: nunca vao para o Git
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials.json
+service-account*.json
+*dump*.sql
+*backup*.sql
+
+# Arquivos do sistema
+.DS_Store
+Thumbs.db
+desktop.ini

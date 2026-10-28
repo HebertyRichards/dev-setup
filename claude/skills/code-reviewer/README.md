@@ -51,27 +51,6 @@ Outputs: review verdict (approve / request changes / block), score, prioritized 
 
 ---
 
-## Examples bundled with the skill
-
-| File | Purpose |
-|------|---------|
-| [`assets/sample_csharp_smells.cs`](./assets/sample_csharp_smells.cs) | C# file with every C#-specific pattern this skill detects, labelled inline |
-| [`assets/sample_csharp_clean.cs`](./assets/sample_csharp_clean.cs) | Same code refactored per `rules/universal.md` + `languages/csharp.md` |
-| [`assets/sample_java_smells.java`](./assets/sample_java_smells.java) | Java file with every Java-specific pattern this skill detects, labelled inline |
-| [`assets/sample_java_clean.java`](./assets/sample_java_clean.java) | Same code refactored per `rules/universal.md` + `languages/java.md` |
-| [`assets/sample_c_smells.c`](./assets/sample_c_smells.c) | C file with every C-specific pattern this skill detects, labelled inline |
-| [`assets/sample_c_clean.c`](./assets/sample_c_clean.c) | Same code refactored per `rules/universal.md` + `languages/c.md` |
-| [`expected_outputs/*.json`](./expected_outputs/) | Expected `code_quality_checker.py --json` output for each fixture |
-
-Use them as a regression-detection harness:
-
-```bash
-python scripts/code_quality_checker.py assets/sample_java_smells.java --json > /tmp/check.json
-diff /tmp/check.json expected_outputs/sample_java_smells_quality.json
-# silence means the detector still behaves as documented
-```
-
----
 
 ## What it detects
 

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{BUSINESS_NAME}} · {{CITY}}</title>
+<meta name="description" content="{{TAGLINE}}">
+<style>
+:root {
+  --primary: {{PRIMARY}};
+  --on-primary: {{ON_PRIMARY}};
+  --accent: {{ACCENT}};
+  --text: #1a1a1a;
+  --muted: #545454;
+  --bg: #ffffff;
+  --surface: #f5f4f1;
+  --line: #dddddd;
+  --radius: .5rem;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--bg);
+  padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
+img { max-width: 100%; height: auto; display: block; border-radius: var(--radius); }
+a { color: inherit; text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.wrap { width: 100%; max-width: 64rem; margin-inline: auto; padding-inline: 1rem; }
+
+.demo-banner { margin: 0; padding: .5rem 1rem; background: #fff3cd; color: #3d2e00; font-size: .875rem; text-align: center; }
+
+.hero { background: var(--primary); color: var(--on-primary); padding-block: 2.5rem; }
+.hero h1 { margin: 0 0 .5rem; font-size: clamp(1.75rem, 6vw, 3rem); line-height: 1.15; text-wrap: balance; }
+.hero p { margin: 0 0 1.5rem; max-width: 40ch; }
+.hero .where { margin: 1.25rem 0 0; font-size: .9375rem; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .75rem 1.25rem; border-radius: var(--radius); font-weight: 600; text-decoration: none; }
+.btn--light { background: var(--on-primary); color: var(--primary); }
+.btn--primary { background: var(--primary); color: var(--on-primary); }
+
+section { padding-block: 2rem; }
+h2 { margin: 0 0 1rem; font-size: clamp(1.375rem, 4vw, 1.875rem); line-height: 1.2; }
+
+.services { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+.service { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; padding: 1rem; background: var(--surface); border-left: 4px solid var(--accent); border-radius: var(--radius); }
+.service__name, .service__price { font-weight: 600; }
+.service__price { white-space: nowrap; }
+.service__desc { grid-column: 1 / -1; margin: 0; color: var(--muted); }
+
+.gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+.reviews { display: grid; gap: .75rem; }
+.testimonial { margin: 0; padding: 1rem; background: var(--surface); border-radius: var(--radius); }
+.testimonial footer { color: var(--muted); font-size: .875rem; }
+.tag { display: inline-block; margin-bottom: .5rem; padding: .125rem .5rem; border-radius: 999px; background: #e8e8e8; color: #333333; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.todo { margin: 0; padding: 1rem; border: 2px dashed #b00020; border-radius: var(--radius); color: #b00020; }
+
+.info { display: grid; gap: 1.5rem; }
+.info p { margin: 0 0 .5rem; }
+
+.cta-bar { position: fixed; inset-inline: 0; bottom: 0; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+.cta-bar .btn { width: 100%; }
+.site-footer { padding-block: 2rem; color: var(--muted); font-size: .875rem; }
+
+@media (min-width: 40rem) {
+  .services, .reviews, .info { grid-template-columns: repeat(2, 1fr); }
+  .gallery { grid-template-columns: repeat(3, 1fr); }
+}
+@media (min-width: 64rem) {
+  body { padding-bottom: 0; }
+  .cta-bar { display: none; }
+  .hero { padding-block: 4rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<p class="demo-banner" role="note">{{BANNER}}</p>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>{{BUSINESS_NAME}}</h1>
+    <p>{{TAGLINE}}</p>
+    <a class="btn btn--light" href="{{CTA_HREF}}" rel="noopener">{{CTA_LABEL}}</a>
+    <p class="where">{{ADDRESS}}</p>
+  </div>
+</header>
+
+<main>
+  <section id="services" class="wrap">
+    <h2>{{SERVICES_TITLE}}</h2>
+    <ul class="services">
+{{SERVICES}}
+    </ul>
+  </section>
+
+  <section id="about" class="wrap">
+    <h2>{{ABOUT_TITLE}}</h2>
+    <p class="todo">TODO: 2 or 3 sentences only this business could say - who runs it, since when, what is different. Use the owner's own words from the intake.</p>
+  </section>
+
+  <section id="gallery" class="wrap">
+    <h2>{{GALLERY_TITLE}}</h2>
+    <div class="gallery">
+      <p class="todo">TODO: 3 to 6 photos of this place, its products or its team, each as &lt;img src="..." alt="what the photo shows" width="..." height="..." loading="lazy"&gt;. No photo yet? Delete this section.</p>
+    </div>
+  </section>
+
+  <section id="reviews" class="wrap">
+    <h2>{{REVIEWS_TITLE}}</h2>
+    <div class="reviews">
+      <blockquote class="testimonial">
+        <span class="tag">{{EXAMPLE_TAG}}</span>
+        <p>TODO: copy a real public review (Google, Instagram) and add data-real plus the source in the footer, or keep the example tag. Never invent a review as if it were real.</p>
+        <footer>TODO: name or initials · source</footer>
+      </blockquote>
+    </div>
+  </section>
+
+  <section id="info" class="wrap info">
+    <div>
+      <h2>{{HOURS_TITLE}}</h2>
+      <p>{{HOURS}}</p>
+    </div>
+    <div>
+      <h2>{{WHERE_TITLE}}</h2>
+      <p>{{ADDRESS}}</p>
+      <p><a href="{{MAPS_HREF}}" rel="noopener">{{MAP_LABEL}}</a></p>
+{{SOCIAL}}
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer wrap">
+  <p>{{BUSINESS_NAME}} · {{CITY}}</p>
+</footer>
+
+<div class="cta-bar">
+  <a class="btn btn--primary" href="{{CTA_HREF}}" rel="noopener">{{CTA_LABEL}}</a>
+</div>
+</body>
+</html>

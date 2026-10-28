@@ -62,14 +62,39 @@ as_user() {
 
 apt_get() { $SUDO env DEBIAN_FRONTEND=noninteractive apt-get "$@"; }
 
-start_service() {
+# Servico no ar: reinicia so se a config mudou ($2=1); se ja esta rodando e nada mudou, nao mexe
+ensure_service() {
   if [ -d /run/systemd/system ]; then
-    $SUDO systemctl enable "$1"
-    $SUDO systemctl restart "$1"
+    if [ "${2:-0}" = 1 ]; then
+      $SUDO systemctl enable "$1"
+      $SUDO systemctl restart "$1"
+    elif ! systemctl is-active --quiet "$1"; then
+      $SUDO systemctl enable --now "$1"
+    fi
   elif command -v service >/dev/null 2>&1; then
-    $SUDO service "$1" restart || warn "nao consegui iniciar o servico $1"
+    if [ "${2:-0}" = 1 ] || ! $SUDO service "$1" status >/dev/null 2>&1; then
+      $SUDO service "$1" restart || warn "nao consegui iniciar o servico $1"
+    fi
   else
     warn "sem systemd: inicie o $1 manualmente"
+  fi
+}
+
+# Pacote ja instalado? (apt: dpkg; dnf: rpm, aceitando quem "provides" o nome)
+pkg_installed() {
+  if [ "$PM" = apt ]; then dpkg -s "$1" >/dev/null 2>&1; else rpm -q --whatprovides "$1" >/dev/null 2>&1; fi
+}
+
+# Instala so os pacotes que faltam: os que ja existem nao sao reinstalados nem atualizados
+install_missing() {
+  local p missing=()
+  for p in "$@"; do pkg_installed "$p" || missing+=("$p"); done
+  if [ "${#missing[@]}" -eq 0 ]; then echo "ja instalados ($*): nada a fazer"; return 0; fi
+  if [ "$PM" = apt ]; then
+    apt_get update
+    apt_get install -y "${missing[@]}"
+  else
+    $SUDO dnf install -y "${missing[@]}"
   fi
 }
 
@@ -94,7 +119,6 @@ case " $NODE_MAJORS " in *" $NODE_DEFAULT "*) ;; *) die "NODE_DEFAULT ($NODE_DEF
 # retroportada), e ai nao da para provar pela versao que esta corrigido.
 install_php_apt() {
   apt_get update
-  apt_get install -y ca-certificates curl gnupg unzip git python3
   if [ "$DISTRO_ID" = ubuntu ] || [[ "$DISTRO_LIKE" == *" ubuntu "* ]]; then
     local codename="${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}"
     curl -fsIo /dev/null "https://ppa.launchpadcontent.net/ondrej/php/ubuntu/dists/${codename}/Release" ||
@@ -121,7 +145,6 @@ install_php_apt() {
 }
 
 install_php_dnf() {
-  $SUDO dnf install -y curl unzip git ca-certificates python3
   if [ "$DISTRO_ID" = fedora ]; then
     # Fedora publica o PHP upstream direto; o ramo e o da versao do Fedora
     warn "Fedora: usando o PHP do proprio Fedora (PHP_BRANCH e ignorado aqui)"
@@ -139,11 +162,37 @@ install_php_dnf() {
   $SUDO dnf install -y php-cli php-common php-mysqlnd php-pdo php-mbstring php-xml php-gd php-intl php-bcmath php-pecl-zip
 }
 
+# Versao de um php (vazio se nao existir). Algumas distros poem sufixo: 8.4.27-1ubuntu...
+php_version() { "${1:-php}" -r 'echo PHP_VERSION;' 2>/dev/null || true; }
+
+# Versao certa = ramo pedido e patch >= primeira versao corrigida desse ramo
+php_ok() {
+  [[ "$1" =~ ^([0-9]+\.[0-9]+)\.([0-9]+) ]] || return 1
+  [ "${BASH_REMATCH[1]}" = "$PHP_BRANCH" ] && [ "${BASH_REMATCH[2]}" -ge "$(php_min_patch "$PHP_BRANCH")" ]
+}
+
+# Ja tem o PHP certo? Nao instala nada. Senao, instala o ramo pedido.
+ensure_php() {
+  local v
+  v="$(php_version)"
+  if php_ok "$v"; then
+    echo "PHP $v ja instalado em $(command -v php): nada a fazer"
+    return 0
+  fi
+  if [ "$PM" = apt ] && php_ok "$(php_version "/usr/bin/php${PHP_BRANCH}")"; then
+    echo "PHP ${PHP_BRANCH} ja instalado; so apontando o comando php para ele"
+    $SUDO update-alternatives --set php "/usr/bin/php${PHP_BRANCH}"
+    return 0
+  fi
+  "install_php_${PM}"
+  PHP_INSTALLED_NOW=1
+}
+
 check_php() {
   local v branch patch min
   v="$(php -r 'echo PHP_VERSION;')"
-  branch="${v%.*}"
-  patch="${v##*.}"; patch="${patch%%[!0-9]*}"
+  [[ "$v" =~ ^([0-9]+\.[0-9]+)\.([0-9]+) ]] || die "nao entendi a versao do PHP: $v"
+  branch="${BASH_REMATCH[1]}"; patch="${BASH_REMATCH[2]}"
   min="$(php_min_patch "$branch")"
   if [ -n "$min" ]; then
     [ "$patch" -ge "$min" ] || die "PHP $v continua vulneravel (CVE-2026-109618/109619): precisa de ${branch}.${min} ou mais nova"
@@ -154,20 +203,40 @@ check_php() {
 }
 
 # Mitigacao que o PHP recomendou em 23/10/2026 para a CVE-2026-115560 (ainda sem release)
+# Num PHP que ja existia (de antes do setup) nao mexe: so avisa. Grava o arquivo se o PHP foi
+# instalado agora ou se o arquivo do dev-setup ja existe (execucao anterior).
 php_hardening() {
-  local scan base d dirs
+  local scan base d dirs want="; dev-setup: mitigacao recomendada pelo PHP (CVE-2026-115560)
+session.upload_progress.enabled = 0"
   scan="$(php -r 'echo PHP_CONFIG_FILE_SCAN_DIR;')"
   [ -n "$scan" ] || { warn "PHP sem pasta conf.d; adicione 'session.upload_progress.enabled = 0' ao php.ini"; return 0; }
   base="${scan%/cli/conf.d}"
   if [ "$base" != "$scan" ]; then dirs=("$base"/*/conf.d); else dirs=("$scan"); fi  # Debian: cli, fpm, apache2...
+  if [ -z "${PHP_INSTALLED_NOW:-}" ] && [ ! -f "$scan/99-dev-setup.ini" ]; then
+    [ "$(php -r "echo ini_get('session.upload_progress.enabled');")" = 1 ] &&
+      warn "adicione 'session.upload_progress.enabled = 0' ao php.ini (mitigacao da CVE-2026-115560)"
+    return 0
+  fi
   for d in "${dirs[@]}"; do
     [ -d "$d" ] || continue
-    printf '%s\n' "; dev-setup: mitigacao recomendada pelo PHP (CVE-2026-115560)" "session.upload_progress.enabled = 0" |
-      $SUDO tee "$d/99-dev-setup.ini" >/dev/null
+    [ "$(cat "$d/99-dev-setup.ini" 2>/dev/null)" = "$want" ] && continue   # ja esta certo
+    printf '%s\n' "$want" | $SUDO tee "$d/99-dev-setup.ini" >/dev/null
+  done
+}
+
+php_check_modules() {
+  local m mods
+  mods="$(php -m)"
+  for m in mysqli pdo_mysql mbstring intl; do
+    grep -qix "$m" <<<"$mods" || warn "extensao $m nao esta ativa no PHP"
   done
 }
 
 install_composer() {
+  if command -v composer >/dev/null 2>&1; then
+    echo "Composer ja instalado em $(command -v composer): nada a fazer"
+    return 0
+  fi
   local tmp expected; tmp="$(mktemp -d)"
   curl -fsSLo "$tmp/composer.phar" https://getcomposer.org/download/latest-stable/composer.phar
   expected="$(curl -fsSL https://getcomposer.org/download/latest-stable/composer.phar.sha256)"
@@ -178,19 +247,62 @@ install_composer() {
 }
 
 # --- MariaDB ------------------------------------------------------------------
-install_mariadb() {
-  local cnf_dir
-  if [ "$PM" = apt ]; then
-    apt_get install -y mariadb-server mariadb-client
-    cnf_dir=/etc/mysql/mariadb.conf.d
+# Versao minima de um banco que NAO veio pelo gerenciador de pacotes (instalacao manual, XAMPP
+# para Linux...): linhas com suporte em out/2026. Banco da distro e mantido pela distro.
+db_supported() {  # $1 = saida do "mysqld --version"
+  [[ "$1" =~ Ver[[:space:]]+([0-9]+)\.([0-9]+)\. ]] || return 1
+  local major="${BASH_REMATCH[1]}" minor="${BASH_REMATCH[2]}"
+  if [[ "$1" == *MariaDB* ]]; then
+    [ "$major" -gt 10 ] || { [ "$major" -eq 10 ] && [ "$minor" -ge 11 ]; }
   else
-    $SUDO dnf install -y mariadb-server
-    cnf_dir=/etc/my.cnf.d
+    [ "$major" -gt 8 ] || { [ "$major" -eq 8 ] && [ "$minor" -ge 4 ]; }
   fi
+}
+
+db_listen_check() {
+  command -v ss >/dev/null 2>&1 || return 0
+  if ss -ltnH 'sport = :3306' 2>/dev/null | awk '{print $4}' | grep -qE '^(0\.0\.0\.0|\*|\[::\]):3306$'; then
+    warn "o banco aceita conexoes de outros computadores; para so local, use bind-address = 127.0.0.1"
+  fi
+}
+
+install_mariadb() {
+  local cnf_dir pkg exe pid ver changed=0
+  local want="[mysqld]
+# dev-setup: so conexoes locais (mude se precisar de acesso remoto)
+bind-address = 127.0.0.1"
+  if [ "$PM" = apt ]; then cnf_dir=/etc/mysql/mariadb.conf.d; else cnf_dir=/etc/my.cnf.d; fi
+
+  # 1) Banco da distro ja instalado, mas nao por este setup: nao mexe
+  if [ ! -f "$cnf_dir/99-dev-setup.cnf" ]; then
+    for pkg in mariadb-server mysql-server community-mysql-server mysql-community-server MariaDB-server; do
+      pkg_installed "$pkg" || continue
+      echo "Banco ja instalado pela distro (pacote $pkg): nada a fazer"
+      db_listen_check
+      return 0
+    done
+    # 2) Banco instalado por fora (manual, XAMPP para Linux): so serve se tiver suporte
+    pid="$($SUDO ss -ltnpH 'sport = :3306' 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2 || true)"
+    exe=""
+    [ -z "$pid" ] || exe="$($SUDO readlink -f "/proc/$pid/exe" 2>/dev/null || true)"
+    if [ -n "$exe" ]; then
+      ver="$("$exe" --version 2>/dev/null || true)"
+      db_supported "$ver" || die "banco antigo ou desconhecido em $exe ($ver); o minimo e MariaDB 10.11 ou MySQL 8.4. Atualize ou desligue e rode de novo."
+      echo "Banco ja instalado ($exe): nada a fazer"
+      db_listen_check
+      return 0
+    fi
+  fi
+
+  # 3) MariaDB deste setup (instala se faltar; config e servico so mudam se precisar)
+  if [ "$PM" = apt ]; then install_missing mariadb-server mariadb-client; else install_missing mariadb-server; fi
   $SUDO mkdir -p "$cnf_dir"
-  printf '%s\n' "[mysqld]" "# dev-setup: so conexoes locais (mude se precisar de acesso remoto)" "bind-address = 127.0.0.1" |
-    $SUDO tee "$cnf_dir/99-dev-setup.cnf" >/dev/null
-  start_service mariadb
+  if [ "$($SUDO cat "$cnf_dir/99-dev-setup.cnf" 2>/dev/null)" != "$want" ]; then
+    printf '%s\n' "$want" | $SUDO tee "$cnf_dir/99-dev-setup.cnf" >/dev/null
+    changed=1
+  fi
+  ensure_service mariadb "$changed"
+  [ "$changed" = 1 ] || echo "MariaDB ja configurado: nada a fazer"
 }
 
 # --- Node via nvm (por usuario) -----------------------------------------------
@@ -203,8 +315,15 @@ if [ ! -s "$NVM_DIR/nvm.sh" ]; then
   curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/${nvm_version}/install.sh" | bash || exit 1
 fi
 . "$NVM_DIR/nvm.sh"
-for major in "$@"; do nvm install "$major" || exit 1; done
-nvm alias default "$default" >/dev/null || exit 1
+# So instala as linhas que ainda nao tem nenhuma versao; as que ja existem ficam como estao
+for major in "$@"; do
+  if [ "$(nvm version "$major")" = "N/A" ]; then
+    nvm install "$major" || exit 1
+  else
+    echo "Node $major ja instalado ($(nvm version "$major")): mantido"
+  fi
+done
+[ "$(nvm version default)" = "$(nvm version "$default")" ] || nvm alias default "$default" >/dev/null || exit 1
 nvm use default >/dev/null || exit 1
 echo "Node padrao: $(node -v)"
 nvm ls --no-colors --no-alias
@@ -219,13 +338,18 @@ find_pnpm() {  # pnpm 11+ fica em PNPM_HOME/bin; versoes antigas, direto em PNPM
       if [ -x "$b/pnpm" ]; then export PATH="$b:$PATH"; return 0; fi
     done
   done
-  return 1
+  # pnpm instalado por outro meio tambem serve, desde que fora do nvm (o do npm de uma
+  # versao do Node some ao trocar de versao)
+  p="$(command -v pnpm || true)"
+  case "$p" in ""|"$NVM_DIR"/*) return 1 ;; esac
 }
-if ! find_pnpm; then
+if find_pnpm; then
+  echo "pnpm $(pnpm --version) ja instalado em $(command -v pnpm): nada a fazer"
+else
   curl -fsSL https://get.pnpm.io/install.sh | sh - || exit 1
   find_pnpm || { echo "pnpm instalado, mas nao achei o executavel" >&2; exit 1; }
+  echo "pnpm $(pnpm --version) em $(command -v pnpm)"
 fi
-echo "pnpm $(pnpm --version) em $(command -v pnpm)"
 '
 
 install_node() {
@@ -241,12 +365,15 @@ set -eu
 kit="$1"; claude_home="$2"; marker=.dev-setup
 cd "$HOME" || exit 1
 
-if ! command -v claude >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/claude" ]; then
+# Ja tem Claude Code? Nao reinstala: ele se atualiza sozinho
+if command -v claude >/dev/null 2>&1 || [ -x "$HOME/.local/bin/claude" ]; then
+  claude_bin="$(command -v claude || echo "$HOME/.local/bin/claude")"
+  echo "Claude Code $("$claude_bin" --version) ja instalado em $claude_bin: nada a fazer"
+else
   # Instalador oficial: confere o SHA256 do binario e instala em ~/.local/bin
   curl -fsSL https://claude.ai/install.sh | bash || exit 1
+  echo "Claude Code $("$HOME/.local/bin/claude" --version) instalado em $HOME/.local/bin/claude"
 fi
-claude_bin="$(command -v claude || echo "$HOME/.local/bin/claude")"
-echo "Claude Code $("$claude_bin" --version) em $claude_bin"
 
 skills="$claude_home/skills"
 mkdir -p "$skills"
@@ -258,7 +385,7 @@ for old in "$skills"/*/; do
   echo "Removida (saiu do kit): $(basename "$old")"
 done
 
-count=0
+count=0; same=0
 for src in "$kit"/skills/*/; do
   src="${src%/}"; name="$(basename "$src")"; dest="$skills/$name"
   if [ -e "$dest" ]; then
@@ -266,35 +393,54 @@ for src in "$kit"/skills/*/; do
       echo "AVISO: ja existe uma skill sua chamada '$name'; mantive a sua" >&2
       continue
     fi
+    # Ja esta na versao do kit? Nao mexe
+    # (ignora o marcador e o cache do Python, que aparece quando o Claude roda os scripts)
+    if command -v diff >/dev/null 2>&1 &&
+       diff -rq --exclude="$marker" --exclude=__pycache__ --exclude="*.pyc" "$src" "$dest" >/dev/null 2>&1; then
+      same=$((same + 1)); continue
+    fi
     rm -rf "$dest"
   fi
   cp -R "$src" "$dest"
-  echo "Instalada pelo dev-setup e substituida a cada execucao. Para editar, copie com outro nome." > "$dest/$marker"
+  find "$dest" -type d -name __pycache__ -prune -exec rm -rf {} +   # cache do Python nao vai junto
+  echo "Instalada pelo dev-setup e substituida quando o kit mudar. Para editar, copie com outro nome." > "$dest/$marker"
   count=$((count + 1))
 done
-echo "$count skills instaladas em $skills"
+echo "Skills em $skills: $count instaladas ou atualizadas, $same ja estavam em dia"
 
-# Bloco entre os marcadores: troca no lugar se ja existir; senao, vai para o fim do arquivo
-md="$claude_home/CLAUDE.md"; block="$kit/CLAUDE.md"
+# Bloco entre os marcadores: troca no lugar se ja existir; senao, vai para o fim do arquivo.
+# Monta o resultado num temporario e so grava se mudou.
+md="$claude_home/CLAUDE.md"; block="$kit/CLAUDE.md"; tmp="$(mktemp)"
 if [ -f "$md" ] && grep -q '<!-- dev-setup:inicio' "$md"; then
-  tmp="$(mktemp)"
   awk -v block="$block" '
     /<!-- dev-setup:inicio/ { while ((getline line < block) > 0) print line; skip = 1; next }
     skip { if (/<!-- dev-setup:fim -->/) skip = 0; next }
     { print }
   ' "$md" > "$tmp"
-  cat "$tmp" > "$md"   # cat em vez de mv: se o CLAUDE.md for link simbolico, continua sendo
-  rm -f "$tmp"
 elif [ -s "$md" ]; then
-  [ -z "$(tail -c1 "$md")" ] || printf '\n' >> "$md"
-  printf '\n' >> "$md"
-  cat "$block" >> "$md"
+  { cat "$md"; [ -z "$(tail -c1 "$md")" ] || printf '\n'; printf '\n'; cat "$block"; } > "$tmp"
 else
-  cat "$block" > "$md"
+  cat "$block" > "$tmp"
 fi
-echo "Regras do dev-setup gravadas em $md"
+if [ -f "$md" ] && cmp -s "$tmp" "$md"; then
+  echo "Regras do dev-setup ja em dia em $md: nada a fazer"
+else
+  cat "$tmp" > "$md"   # cat em vez de mv: se o CLAUDE.md for link simbolico, continua sendo
+  echo "Regras do dev-setup gravadas em $md"
+fi
+rm -f "$tmp"
 EOF
 )
+
+python_check() {
+  local v
+  v="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+  if printf '%s\n' 3.10 "$v" | sort -V -C; then
+    echo "Python $v ja instalado: nada a fazer"
+  else
+    warn "Python $v e antigo: algumas ferramentas das skills pedem 3.10 ou mais novo"
+  fi
+}
 
 install_claude() {
   [ -d "$SCRIPT_DIR/claude/skills" ] || die "nao achei $SCRIPT_DIR/claude/skills (baixe a pasta dev-setup inteira)"
@@ -305,22 +451,30 @@ install_claude() {
 # --- main ---------------------------------------------------------------------
 log "Distro: ${PRETTY_NAME:-?} | gerenciador: $PM | Node vai para o usuario: $TARGET_USER"
 
+log "Ferramentas basicas (curl, git, unzip, python3...)"
+if [ "$PM" = apt ]; then
+  install_missing ca-certificates curl gnupg unzip git python3
+else
+  install_missing curl unzip git ca-certificates python3
+fi
+
 log "PHP ${PHP_BRANCH}"
-"install_php_${PM}"
+ensure_php
 check_php
 php_hardening
+php_check_modules
 
 log "Composer"
 install_composer
 
-log "MariaDB"
+log "Banco de dados (MariaDB)"
 install_mariadb
 
 log "Node.js ${NODE_MAJORS} (padrao ${NODE_DEFAULT}) via nvm ${NVM_VERSION} + pnpm"
 install_node
 
 log "Claude Code + skills (para o usuario $TARGET_USER)"
-python3 --version
+python_check
 install_claude
 
 log "Pronto"
