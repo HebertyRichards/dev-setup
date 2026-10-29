@@ -282,11 +282,29 @@ php -S localhost:8000    # sobe um site PHP local em http://localhost:8000
 
 As skills ficam na sua pasta de usuário (`~/.claude`), e não dentro de cada projeto. Por isso valem para todos os projetos, inclusive os que você ainda vai criar.
 
+### Skills entram só quando o caso pede
+Instalar não quer dizer que todas rodam o tempo todo. Uma skill não é um programa rodando em segundo plano: é um manual que o Claude abre **na mesma conversa** quando o pedido é daquele assunto.
+- **Sempre:** as regras do `CLAUDE.md`. São texto e não fazem o Claude dar passos a mais.
+- **Só no caso específico:** a skill e o verificador do assunto. Exemplos: pedir um login ou um formulário que grava no banco abre a skill de segurança e roda o scanner; criar uma página nova roda o verificador de celular; dizer "vou publicar" roda a revisão completa.
+- **Recomendado, não executado:** fora desses casos, o Claude termina o pedido e, se valer a pena, sugere numa linha ("Quer que eu rode o verificador de segurança?"). Só roda se você aceitar.
+
+Uma pergunta ou um ajuste pequeno de texto, cor ou CSS não abre skill nenhuma.
+
+**Quanto pesa:** a lista das 30 skills ocupa cerca de 3 mil tokens e as regras cerca de 2 mil. Juntas, são uns 15% do que o Claude já carrega ao abrir. Uma skill aberta acrescenta em média 2 mil tokens, e um arquivo de linguagem do code-reviewer, uns 1,3 mil (só o da linguagem do projeto, e só numa revisão). O que encarece de verdade é o número de passos. Num teste com as regras antigas, que mandavam rodar tudo sempre, uma recuperação de senha levou 45 passos. Mais de um terço deles foi do `/simplify` e dos verificadores, e cada passo relê a conversa inteira. Por isso esses passos agora só rodam no caso certo.
+
 ### As regras que valem sempre
 O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no começo de toda conversa. O texto completo está em [`claude/CLAUDE.md`](claude/CLAUDE.md). Resumindo:
-- projeto novo começa com `AGENTS.md` (comandos e regras), `CONTEXT.md` (regras de negócio) e `docs/adr/` (decisões difíceis de desfazer, com os trade-offs);
+- skill e verificador só no caso específico; no resto, o Claude recomenda e espera você aceitar;
+- ao começar um site ou sistema, o Claude oferece criar `AGENTS.md` (comandos e regras), `CONTEXT.md` (regras de negócio) e `docs/adr/` (decisões difíceis de desfazer, com os trade-offs);
 - a validação que protege é feita no servidor; o navegador só mostra e consome dados, sem nada sensível;
 - SQL só com prepared statements, saída HTML escapada, CSRF nos formulários, senha com hash, cookies seguros e rate limit no login;
+- cada usuário só vê o que é dele, e cada empresa (tenant) só vê os dados dela; o dono e a empresa vêm do login, nunca do link;
+- o formulário não decide preço, desconto, papel (`role`) nem status: o servidor calcula, e só grava os campos permitidos;
+- recuperação de senha com link de uso único que expira em 30 minutos; trocar a senha desconecta os outros aparelhos;
+- se uma checagem de segurança der erro, a resposta é "não" (falha segura);
+- nada de redirecionar para qualquer site, nem de buscar qualquer URL que o usuário mandar (open redirect, SSRF);
+- cabeçalhos de proteção (CSP, anti-clickjacking), CORS com lista fechada e páginas de usuário logado fora do cache;
+- bibliotecas com lockfile no Git e `pnpm audit`/`composer audit` antes de publicar;
 - senhas e chaves só em variáveis de ambiente, fora do Git; o Claude nunca abre nem mostra o `.env`;
 - mobile first: o site é pensado primeiro para o celular;
 - nada de query dentro de loop (N+1); a escolha entre subquery e JOIN se faz pelo `EXPLAIN`;
@@ -300,7 +318,7 @@ O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no c
 | Começar um projeto | `project-init` (cria e confere `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem), `grill-with-docs` (confronta um plano com as regras de negócio e as decisões registradas) |
 | O Claude trabalhar com cuidado | `karpathy-coder` (muda só o que foi pedido), `strict-api` (não inventa funções), `minimalist` (reaproveita antes de criar), `zero-hallucination-coder` (roteiro para funcionalidades grandes) |
 | Entender o pedido | `grill-me` (pergunta até ficar claro), `fable-goal` (transforma uma explicação solta num pedido claro) |
-| Segurança | `php-hostinger-security` (PHP seguro na hospedagem compartilhada, com verificador), `secrets-guard` (senhas e chaves fora do Git e do navegador, sem abrir o `.env`), `ship-gate` (checklist antes de publicar), `code-reviewer` (revisão, com regras para PHP), `senior-backend` (APIs, login e proteção), `security-pen-testing` (auditoria OWASP), `dependency-auditor` (bibliotecas com falhas), `skill-security-auditor` (confere skills novas antes de instalar) |
+| Segurança | `php-hostinger-security` (PHP seguro na hospedagem compartilhada, com verificador que aponta IDOR, mass assignment, SSRF, open redirect, token previsível, CORS, falta de CSP e de no-store), `secrets-guard` (senhas e chaves fora do Git e do navegador, sem abrir o `.env`), `ship-gate` (checklist antes de publicar), `code-reviewer` (revisão, com regras para PHP), `senior-backend` (APIs, login e proteção; a seção 10 tem as mesmas regras do kit em Node), `security-pen-testing` (auditoria OWASP, com roteiros de teste para cross-tenant, account takeover, cache poisoning e clickjacking), `dependency-auditor` (bibliotecas com falhas, lendo `pnpm-lock.yaml` e `composer.lock`), `skill-security-auditor` (confere skills novas antes de instalar) |
 | Banco de dados e velocidade | `sql-database-assistant` (acha queries lentas ou perigosas), `database-designer` (tabelas e índices), `performance-profiler` (mede antes de mexer) |
 | Visual | `frontend-design` (visual com identidade própria, sem cara de IA), `mobile-first-design` (confere responsividade e "cara de template"), `ui-design-system` (cores, fontes e espaçamentos), `a11y-audit` (acessibilidade e contraste) |
 | Vender para clientes | `client-site-demos` (demonstração do site do cliente a partir de um briefing, marcada como demo e fora do Google) |

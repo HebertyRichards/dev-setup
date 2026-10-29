@@ -1,6 +1,6 @@
 ---
 name: php-hostinger-security
-description: Writes and reviews secure PHP backends for sites hosted on Hostinger - PDO prepared statements, escaped output, CSRF, password_hash logins, hardened sessions, login throttling without Redis, safe uploads, .htaccess, secrets outside public_html, external calls with timeout/retry/fallback, and N+1-free queries. Use when the request involves PHP code, forms, login or sign-up, MySQL/MariaDB, file upload, calling an external API, or publishing PHP on Hostinger, and before calling any PHP backend done.
+description: Writes and reviews secure PHP backends for sites hosted on Hostinger - PDO prepared statements, escaped output, CSRF, owner and tenant checks (IDOR/BOLA), field allow-lists against mass assignment and parameter tampering, password_hash logins, safe password reset, hardened sessions, login throttling without Redis, fail-closed checks, safe redirects, SSRF-safe URL fetching, uploads, security headers (CSP, clickjacking), no-store cache for logged-in pages, CORS, .htaccess, secrets outside public_html, composer audit, and N+1-free queries. Use when PHP code handles user input or sensitive actions - forms that save data, login, sign-up or password reset, sessions, SQL with user data, file upload, payments, permissions, multi-tenant data, redirects, fetching URLs or calling an external API - or when publishing PHP on Hostinger or asked for a PHP security review. Not needed for text, layout or CSS-only changes.
 ---
 
 # PHP backend security on Hostinger
@@ -26,18 +26,33 @@ The person asking may not read code. The code must be secure as written, and the
 | Passwords | `password_hash()` / `password_verify()` | md5, sha1, home-made crypto |
 | Sessions | cookie `secure`, `httponly`, `samesite`; `session_regenerate_id(true)` on login | session id in URLs |
 | Login | attempt limit per IP + e-mail (database table) | unlimited attempts |
-| Authorization | every query for user data filters by owner: `WHERE id = ? AND user_id = ?` | trusting an id from the URL |
+| Authorization (IDOR/BOLA) | every query for user data filters by owner: `WHERE id = ? AND user_id = ?`; not found or not yours = 404 | trusting an id from the URL |
+| Tenants | multi-company data also filters by `tenant_id` from the session, in reads, writes, reports and exports | a tenant id from the request, a query without the tenant filter |
+| Fields (mass assignment) | an allow-list of the fields each form may change | `execute($_POST)`, looping over `$_POST` to build SQL |
+| Prices and roles (tampering) | price, total, discount, role, status and owner computed on the server | values taken from the form or hidden fields |
+| Password reset | `random_bytes` token, stored as a hash, single use, expires in 30 min, link built from `APP_URL` | `uniqid`/`rand` tokens, links built from `HTTP_HOST` |
+| Security checks (fail closed) | an error in a login, permission, CSRF or payment check denies the request | `catch` that returns `true` or lets the request through |
+| Redirects | internal paths only (`safe_redirect()`), or a fixed list of domains | `Location:` with a URL from the user (open redirect) |
+| URLs from users (SSRF) | `safe_fetch()`: HTTPS, allow-listed host, public IP, no redirects | `curl`/`file_get_contents` on a user URL (open proxy) |
 | Uploads | real type via `finfo`, size cap, generated name, stored outside public_html | the original file name or extension |
 | Secrets | `.env` above `public_html`, read with `parse_ini_file` | passwords or keys in code or in Git |
-| Errors | `display_errors = 0`, `log_errors = 1`, generic message to the visitor | stack traces on screen |
-| External APIs | connect + total timeout, at most 2 retries with backoff, a fallback answer | calls without timeout |
+| Errors | `display_errors = 0`, `log_errors = 1`, generic message to the visitor, no `X-Powered-By` | stack traces or versions on screen |
+| Headers | CSP with `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, HSTS (the `.htaccess` asset) | pages that can be framed (clickjacking) |
+| Cache | `Cache-Control: private, no-store` on pages with logged-in data | Cloudflare/LiteSpeed caching pages behind login (cache poisoning, data leak) |
+| CORS | `Access-Control-Allow-Origin` from a fixed list | `*` or the echoed `Origin` with cookies |
+| API answers (data leak) | the columns the page needs, listed in the SELECT | `SELECT *` sent as JSON, password hashes, other users' data |
+| Dependencies | `composer.lock` in Git, `composer audit` before publishing | packages from URLs, `*` versions |
+| External APIs | connect + total timeout, at most 2 retries with backoff, a fallback answer (never for access decisions) | calls without timeout |
 | Queries in loops | one JOIN or `WHERE id IN (...)` | a query per item (N+1) |
 
 ## What the scanner cannot see
 
-- Authorization: can this user see this record? Read every query that takes an id from the request.
+The scanner flags likely spots (AUTHZ-01, MASS-02, FAIL-01, SSRF-02 are hints to review), but it cannot prove these:
+
+- Authorization: can this user, in this tenant, see or change this record? Read every query that takes an id from the request, and test with two users from different tenants.
 - Business rules: prices, discounts, stock and status changes must be recomputed on the server, never taken from the form.
-- Configuration on the server: HTTPS, PHP version and `display_errors` in hPanel (see the Hostinger reference).
+- Fail closed: in every login, permission and payment check, follow what happens on an exception or timeout.
+- Configuration on the server: HTTPS, PHP version, `display_errors` and Cloudflare cache rules in hPanel (see the Hostinger reference).
 
 ## Example
 

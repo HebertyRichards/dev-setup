@@ -59,6 +59,9 @@ class DependencyScanner:
             'package.json': self._parse_package_json,
             'package-lock.json': self._parse_package_lock,
             'yarn.lock': self._parse_yarn_lock,
+            'pnpm-lock.yaml': self._parse_pnpm_lock,
+            'composer.json': self._parse_composer_json,
+            'composer.lock': self._parse_composer_lock,
             'requirements.txt': self._parse_requirements_txt,
             'pyproject.toml': self._parse_pyproject_toml,
             'Pipfile.lock': self._parse_pipfile_lock,
@@ -218,6 +221,9 @@ class DependencyScanner:
             matching_files = list(project_path.rglob(file_pattern))
             
             for dep_file in matching_files:
+                # manifests of installed packages are not the project's own dependencies
+                if {'node_modules', 'vendor', '.git'} & set(dep_file.relative_to(project_path).parts):
+                    continue
                 try:
                     dependencies = parser(dep_file)
                     scan_results['dependencies'].extend(dependencies)
@@ -253,8 +259,8 @@ class DependencyScanner:
         """Check if a dependency has known vulnerabilities."""
         vulnerabilities = []
         
-        # Check package name (exact match and common variations)
-        package_names = [dependency.name, dependency.name.lower()]
+        # Check package name (exact match and lowercase); dict.fromkeys drops the duplicate when they are equal
+        package_names = list(dict.fromkeys([dependency.name, dependency.name.lower()]))
         
         for pkg_name in package_names:
             if pkg_name in self.known_vulnerabilities:
@@ -385,9 +391,81 @@ class DependencyScanner:
         
         except Exception as e:
             print(f"Error parsing yarn.lock: {e}")
-        
+
         return dependencies
-    
+
+    def _parse_pnpm_lock(self, file_path: Path) -> List[Dependency]:
+        """Parse pnpm-lock.yaml (lockfile v5, v6 and v9) without a YAML library.
+
+        Reads the keys of the top-level `packages:` section:
+        `  express@4.19.2:`, `  '@types/node@20.1.0':`, `  /express@4.18.2(peer@1.0.0):`, `  /express/4.18.2:`.
+        """
+        dependencies = []
+        seen = set()
+        entry = re.compile(r"""^  ['"]?/?((?:@[^/@\s'"]+/)?[^/@\s'"]+)[@/](\d[^:'"()\s_]*)""")
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                lines = f.read().splitlines()
+            in_packages = False
+            for line in lines:
+                if line and not line.startswith(' '):
+                    in_packages = line.rstrip() == 'packages:'
+                    continue
+                match = entry.match(line) if in_packages else None
+                if match and match.groups() not in seen:
+                    seen.add(match.groups())
+                    dependencies.append(Dependency(
+                        name=match.group(1),
+                        version=match.group(2),
+                        ecosystem='npm',
+                        direct=False
+                    ))
+        except Exception as e:
+            print(f"Error parsing pnpm-lock.yaml: {e}")
+        return dependencies
+
+    def _parse_composer_json(self, file_path: Path) -> List[Dependency]:
+        """Parse composer.json for direct PHP dependencies (php, ext-* and lib-* are platform, not packages)."""
+        dependencies = []
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            for section in ('require', 'require-dev'):
+                for name, constraint in (data.get(section) or {}).items():
+                    if name == 'php' or name.startswith(('ext-', 'lib-')) or '/' not in name:
+                        continue
+                    dependencies.append(Dependency(
+                        name=name,
+                        version=re.sub(r'^[\^~>=<v\s]+', '', str(constraint)),
+                        ecosystem='packagist',
+                        direct=True
+                    ))
+        except Exception as e:
+            print(f"Error parsing composer.json: {e}")
+        return dependencies
+
+    def _parse_composer_lock(self, file_path: Path) -> List[Dependency]:
+        """Parse composer.lock for every installed PHP package (packages and packages-dev)."""
+        dependencies = []
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            for section in ('packages', 'packages-dev'):
+                for pkg in data.get(section) or []:
+                    licenses = pkg.get('license') or []
+                    dependencies.append(Dependency(
+                        name=pkg.get('name', ''),
+                        version=str(pkg.get('version', '')).lstrip('v'),
+                        ecosystem='packagist',
+                        direct=False,
+                        license=', '.join(licenses) if isinstance(licenses, list) else str(licenses),
+                        description=pkg.get('description', ''),
+                        homepage=pkg.get('homepage')
+                    ))
+        except Exception as e:
+            print(f"Error parsing composer.lock: {e}")
+        return dependencies
+
     def _parse_requirements_txt(self, file_path: Path) -> List[Dependency]:
         """Parse requirements.txt for Python dependencies."""
         dependencies = []
@@ -676,7 +754,30 @@ class DependencyScanner:
         
         if len(scan_results['ecosystems']) > 3:
             recommendations.append("Consider consolidating package managers to reduce complexity")
-        
+
+        # The built-in CVE list is a small offline sample: always point to the live advisory tool
+        root = Path(scan_results['project_path'])
+        live_audits = [
+            ('pnpm-lock.yaml', 'pnpm audit --prod'),
+            ('package-lock.json', 'npm audit --omit=dev'),
+            ('yarn.lock', 'yarn npm audit (Yarn 2+) or yarn audit (Yarn 1)'),
+            ('composer.lock', 'composer audit'),
+            ('requirements.txt', 'pip-audit -r requirements.txt'),
+            ('poetry.lock', 'pip-audit'),
+            ('Cargo.lock', 'cargo audit'),
+            ('go.sum', 'govulncheck ./...'),
+            ('Gemfile.lock', 'bundle audit check --update'),
+        ]
+        for lockfile, command in live_audits:
+            if (root / lockfile).exists():
+                recommendations.append(
+                    f"Live advisories: run `{command}` (this scanner's built-in CVE list is only a small offline sample)")
+        if (root / 'composer.json').exists() and not (root / 'composer.lock').exists():
+            recommendations.append("composer.json has no composer.lock: run `composer update` once and commit composer.lock")
+        if (root / 'package.json').exists() and not any(
+                (root / f).exists() for f in ('pnpm-lock.yaml', 'package-lock.json', 'yarn.lock')):
+            recommendations.append("package.json has no lockfile: run `pnpm install` and commit pnpm-lock.yaml")
+
         return recommendations
     
     def generate_report(self, scan_results: Dict[str, Any], format: str = 'text') -> str:

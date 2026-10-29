@@ -64,9 +64,9 @@ python scripts/vulnerability_scanner.py --target api --scope quick --json
 
 | # | Category | Key Tests |
 |---|----------|-----------|
-| A01 | Broken Access Control | IDOR, vertical escalation, CORS, forced browsing, SSRF (internal IPs, cloud metadata, DNS rebinding) |
-| A02 | Security Misconfiguration | Default credentials, debug mode, security headers, directory listing |
-| A03 | Software Supply Chain Failures | Dependency audit (npm/pip/go), EOL checks, known CVEs, build and CI/CD provenance |
+| A01 | Broken Access Control | IDOR/BOLA, cross-tenant access, vertical escalation, CORS, forced browsing, open redirect, SSRF and open proxy (internal IPs, cloud metadata, DNS rebinding) |
+| A02 | Security Misconfiguration | Default credentials, debug mode, security headers (CSP, clickjacking), directory listing, cache of private pages (web cache poisoning/deception) |
+| A03 | Software Supply Chain Failures | Dependency audit (pnpm/npm/Composer/pip/go), lockfile committed, typosquatting, install scripts, EOL checks, known CVEs, build and CI/CD provenance |
 | A04 | Cryptographic Failures | TLS version, password hashing, hardcoded keys, weak PRNG |
 | A05 | Injection | SQLi, NoSQLi, command injection, template injection, XSS |
 | A06 | Insecure Design | Rate limiting, business logic abuse, multi-step flow bypass |
@@ -97,7 +97,7 @@ See [attack_patterns.md](references/attack_patterns.md) for code patterns and de
 
 ## Dependency Vulnerability Scanning
 
-**Ecosystem commands:** `npm audit`, `pip audit`, `govulncheck ./...`, `bundle audit check`
+**Ecosystem commands:** `pnpm audit --prod` (pnpm projects: `npm audit` fails without package-lock.json), `composer audit`, `npm audit`, `pip audit`, `govulncheck ./...`, `bundle audit check`
 
 **CVE Triage Workflow:**
 1. **Collect** — Run ecosystem audit tools, aggregate findings
@@ -134,19 +134,33 @@ trufflehog filesystem . --json
 
 - **JWT manipulation:** Change `alg` to `none`, RS256-to-HS256 confusion, claim modification (`role: "admin"`, `exp: 9999999999`)
 - **Session fixation:** Check if session ID changes after authentication
+- **Account takeover:** password-reset poisoning (`Host`/`X-Forwarded-Host`), reusable or long-lived reset tokens, user enumeration in login/reset messages, e-mail or password change without the current password, sessions kept alive after a password change
 
 ### Authorization Flaws
 
 - **IDOR/BOLA:** Change resource IDs in every endpoint — test read, update, delete across users
+- **Cross-tenant access:** With users from two tenants, swap ids, `tenant_id`/`company_id` params, subdomains and headers in every read, write, export, search and report
 - **BFLA:** Regular user tries admin endpoints (expect 403)
 - **Mass assignment:** Add privileged fields (`role`, `is_admin`) to update requests
+- **Parameter tampering:** Change price, total, quantity, discount, coupon, status and owner fields (including hidden fields and negative numbers); the server must recompute or reject them
+
+### Redirects, Proxies and Caches
+
+- **Open redirect:** `next`/`return`/`url` params with `//evil.com`, `/\evil.com`, `https:evil.com`; expect only internal paths
+- **SSRF / open proxy:** Any feature that fetches a URL: internal IPs, cloud metadata, redirects to internal hosts; a public "fetch anything" endpoint is an open proxy
+- **Web cache poisoning/deception:** Unkeyed headers (`X-Forwarded-Host`, `X-Original-URL`) reflected in cached pages; `/account.php/x.css` served from cache; logged-in pages without `Cache-Control: no-store`
+- **Clickjacking and CSP:** The page loads inside an `<iframe>` from another origin (expect blocked by `frame-ancestors`/`X-Frame-Options`); CSP present and without `unsafe-eval` / wildcard sources
 
 ### Rate Limiting & GraphQL
 
-- **Rate limiting:** Rapid-fire requests to auth endpoints; expect 429 after threshold
+- **Brute force / rate limiting:** Rapid-fire requests to login, sign-up, password reset and public forms; expect 429 or lockout after threshold
 - **GraphQL:** Test introspection (should be disabled in prod), query depth attacks, batch mutations bypassing rate limits
 
-See [attack_patterns.md](references/attack_patterns.md) for complete JWT manipulation payloads, IDOR testing methodology, BFLA endpoint lists, GraphQL introspection/depth/batch attack patterns, and rate limiting bypass techniques.
+### Fail Open
+
+- **Error paths:** Make the permission, payment or token check fail (timeout, invalid input type, missing field); expect a denial, never access
+
+See [attack_patterns.md](references/attack_patterns.md) for complete JWT manipulation payloads, IDOR and cross-tenant testing methodology, BFLA endpoint lists, parameter tampering, account takeover, open redirect, cache poisoning, clickjacking, GraphQL introspection/depth/batch attack patterns, and rate limiting bypass techniques.
 
 ---
 

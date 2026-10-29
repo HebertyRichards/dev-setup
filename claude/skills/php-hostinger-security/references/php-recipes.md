@@ -9,11 +9,18 @@ Copy these patterns. All of them pass `php_security_scanner.py`, except the bloc
 - Sign-up and login
 - Login throttling (no Redis)
 - Logout
-- Authorization (owner check)
+- Password reset and session invalidation (account takeover)
+- Authorization (owner check: IDOR/BOLA)
+- Tenant isolation (cross-tenant access)
+- Allowed fields and server-side prices (mass assignment, parameter tampering)
+- Fail closed
 - Upload
 - Queries without N+1
 - External API: timeout, retry, fallback, circuit breaker
-- Security headers
+- Safe redirect (open redirect)
+- Fetching a URL given by a user (SSRF, open proxy)
+- Security headers, cache and CORS (CSP, clickjacking, cache poisoning)
+- Composer dependencies (supply chain)
 
 ## Bootstrap: config, errors, database, escaping
 
@@ -57,11 +64,15 @@ function e(?string $value): string
 `.env` (above public_html):
 
 ```ini
+APP_URL=https://example.com
 DB_HOST=localhost
 DB_NAME=u123456789_app
 DB_USER=u123456789_app
 DB_PASS=change-me
+FETCH_ALLOWED_HOSTS=api.example.com
 ```
+
+`APP_URL` is the site's own address: use it for every absolute link and redirect, never `$_SERVER['HTTP_HOST']`.
 
 ## Session
 
@@ -181,9 +192,72 @@ header('Location: /login.php');
 exit;
 ```
 
-## Authorization (owner check)
+## Password reset and session invalidation (account takeover)
 
-Every read or write of user-owned data filters by the logged-in user. An id from the URL is never enough.
+The token is random, stored only as a hash, used once and short-lived. The e-mail link uses `APP_URL` from `.env`: a link built from `$_SERVER['HTTP_HOST']` lets an attacker send "Host: evil.com" and receive the victim's token.
+
+```sql
+CREATE TABLE password_resets (
+    token_hash CHAR(64) NOT NULL PRIMARY KEY,
+    user_id INT NOT NULL,
+    expires_at DATETIME NOT NULL,
+    INDEX idx_user (user_id)
+);
+ALTER TABLE users ADD session_version INT NOT NULL DEFAULT 0;
+```
+
+Request form (rate-limit it like the login, and give the same answer whether the e-mail exists or not):
+
+```php
+$st = db()->prepare('SELECT id FROM users WHERE email = ?');
+$st->execute([$email]);
+$userId = $st->fetchColumn();
+if ($userId) {
+    $token = bin2hex(random_bytes(32));
+    db()->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$userId]);
+    db()->prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, NOW() + INTERVAL 30 MINUTE)')
+        ->execute([hash('sha256', $token), $userId]);
+    $link = $config['APP_URL'] . '/reset.php?token=' . $token;
+    // send $link by e-mail
+}
+$message = 'If this e-mail is registered, a link will arrive in a few minutes.';
+```
+
+New password form:
+
+```php
+csrf_check();
+$st = db()->prepare('SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > NOW()');
+$st->execute([hash('sha256', (string) ($_POST['token'] ?? ''))]);
+$userId = $st->fetchColumn();
+if (!$userId) {
+    exit('This link expired. Ask for a new one.');
+}
+db()->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$userId]); // single use
+db()->prepare('UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?')
+    ->execute([password_hash($newPassword, PASSWORD_DEFAULT), $userId]);
+```
+
+At login, also select `session_version` and keep it: `$_SESSION['session_version'] = (int) $user['session_version'];`. Then `bootstrap.php` logs out every session older than the last password change:
+
+```php
+if (isset($_SESSION['user_id'])) {
+    $st = db()->prepare('SELECT session_version FROM users WHERE id = ?');
+    $st->execute([$_SESSION['user_id']]);
+    if ((int) $st->fetchColumn() !== ($_SESSION['session_version'] ?? -1)) {
+        $_SESSION = [];
+        session_destroy();
+        header('Location: /login.php');
+        exit;
+    }
+}
+```
+
+Changing the e-mail or password while logged in asks for the current password (`password_verify`), bumps `session_version` and stores the new value in the current session, so only the other devices are logged out.
+
+## Authorization (owner check: IDOR/BOLA)
+
+Every read or write of user-owned data filters by the logged-in user. An id from the URL is never enough. Answer 404, not 403, so nobody learns which ids exist.
 
 ```php
 $st = db()->prepare('SELECT id, total FROM orders WHERE id = ? AND user_id = ?');
@@ -194,6 +268,84 @@ if (!$order) {
     exit('Not found.');
 }
 ```
+
+Admin pages check the role from the database or session first (`if (($_SESSION['role'] ?? '') !== 'admin') { http_response_code(404); exit; }`), then may skip the owner filter; mark that query with `// scan-ok: admin only`.
+
+## Tenant isolation (cross-tenant access)
+
+When one system serves several companies, every row has a `tenant_id`. It comes from the logged-in user's row at login, never from the URL, a form or a header.
+
+```php
+// login: $_SESSION['tenant_id'] = (int) $user['tenant_id'];
+
+function tenant_id(): int
+{
+    if (empty($_SESSION['tenant_id'])) {
+        http_response_code(403);
+        exit('Not allowed.');
+    }
+    return (int) $_SESSION['tenant_id'];
+}
+
+$st = db()->prepare('SELECT id, name FROM customers WHERE id = ? AND tenant_id = ?');
+$st->execute([(int) ($_GET['id'] ?? 0), tenant_id()]);
+
+db()->prepare('INSERT INTO customers (tenant_id, name) VALUES (?, ?)')->execute([tenant_id(), $name]);
+```
+
+- Reports, exports, searches, counts and JOINs filter by `tenant_id` too (filter each joined table, or join through a tenant-filtered parent).
+- Unique keys include the tenant: `UNIQUE (tenant_id, email)`.
+- Uploaded files go to `uploads/<tenant_id>/` and are served by a script that checks the tenant.
+- Test before calling it done: log in as a user of tenant A, open a URL with an id that belongs to tenant B. The answer must be 404.
+
+## Allowed fields and server-side prices (mass assignment, parameter tampering)
+
+Whatever the browser sends can be changed by the user, including hidden fields. Save only the fields the form may change, and recompute anything that has value.
+
+```php
+// Bad (do not copy): ->execute($_POST) or a loop over $_POST saves any field sent, such as role=admin or price=0
+
+$allowed = ['name' => '', 'phone' => ''];
+$data = array_intersect_key($_POST, $allowed) + $allowed;
+db()->prepare('UPDATE users SET name = ?, phone = ? WHERE id = ?')
+    ->execute([trim((string) $data['name']), trim((string) $data['phone']), $_SESSION['user_id']]);
+```
+
+The order form sends only the product id and quantity; the price comes from the database:
+
+```php
+$st = db()->prepare('SELECT price_cents FROM products WHERE id = ? AND active = 1'); // scan-ok: products are public
+$st->execute([(int) ($_POST['product_id'] ?? 0)]);
+$price = $st->fetchColumn();
+if ($price === false) {
+    http_response_code(404);
+    exit('Product not found.');
+}
+$qty = max(1, min(99, (int) ($_POST['qty'] ?? 1)));
+$total = (int) $price * $qty; // never $_POST['price'] or $_POST['total']
+```
+
+The same goes for discounts and coupons (validated on the server), `role`, `status`, `user_id`, `tenant_id`, `is_admin` and stock.
+
+## Fail closed
+
+If a security check fails with an error or a timeout, the answer is "no". A fallback is fine for shipping prices, never for access.
+
+```php
+function can_edit_invoice(int $invoiceId): bool
+{
+    try {
+        $st = db()->prepare('SELECT 1 FROM invoices WHERE id = ? AND user_id = ?');
+        $st->execute([$invoiceId, $_SESSION['user_id'] ?? 0]);
+        return (bool) $st->fetchColumn();
+    } catch (Throwable $e) {
+        error_log('permission check failed: ' . $e->getMessage());
+        return false; // an error never grants access
+    }
+}
+```
+
+Payment webhooks: check the signature first; if it fails, or the gateway API cannot be reached, answer 400 and keep the order unpaid.
 
 ## Upload
 
@@ -300,13 +452,109 @@ function circuit_record(string $service, bool $ok): void
 
 While the circuit is open, skip the call and return the fallback straight away.
 
-## Security headers
+## Safe redirect (open redirect)
+
+A `?next=` parameter must never send the visitor to another site (phishing with your domain in the link).
+
+```php
+function safe_redirect(string $to, string $fallback = '/'): never
+{
+    // allowed: "/orders.php?id=3"; refused: "https://evil.com", "//evil.com", "/\evil.com"
+    if (!preg_match('#^/(?![/\\\\])#', $to)) {
+        $to = $fallback;
+    }
+    header('Location: ' . $to);
+    exit;
+}
+
+safe_redirect((string) ($_GET['next'] ?? '/'));
+```
+
+To send visitors to another domain (payment page), compare against a fixed list: `in_array(parse_url($url, PHP_URL_HOST), ['pay.example.com'], true)`.
+
+## Fetching a URL given by a user (SSRF, open proxy)
+
+A feature that downloads a URL typed by the user (import by link, image preview, webhook test) can reach the server's own network or turn the site into a free proxy. Allow only HTTPS hosts from a list in `.env`, check that they resolve to a public IP, pin that IP and do not follow redirects.
+
+```php
+function safe_fetch(string $url): ?string
+{
+    global $config;
+    $allowed = array_map('trim', explode(',', $config['FETCH_ALLOWED_HOSTS'] ?? ''));
+    $parts = parse_url($url);
+    $host = strtolower($parts['host'] ?? '');
+    if (($parts['scheme'] ?? '') !== 'https' || !in_array($host, $allowed, true)) {
+        return null; // not https, or host not on the list
+    }
+    $ips = gethostbynamel($host) ?: [];
+    if (!$ips) {
+        return null;
+    }
+    foreach ($ips as $ip) {
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            return null; // resolves to an internal address
+        }
+    }
+    $port = (int) ($parts['port'] ?? 443);
+    $ch = curl_init($url); // scan-ok: scheme, host and IP checked above
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,              // a redirect could point inside the network
+        CURLOPT_RESOLVE => ["$host:$port:{$ips[0]}"], // connect to the IP that was checked (DNS rebinding)
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_TIMEOUT => 8,
+        CURLOPT_MAXFILESIZE => 5 * 1024 * 1024,
+    ]);
+    $body = curl_exec($ch);
+    $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    return ($body !== false && $status >= 200 && $status < 300) ? $body : null;
+}
+```
+
+The allow-list is the main defense; the IP check covers mistakes in it. Never write a page like `proxy.php?url=...` that fetches any address.
+
+## Security headers, cache and CORS (CSP, clickjacking, cache poisoning)
 
 Prefer the `.htaccess` in `assets/htaccess.txt`. From PHP, when needed:
 
 ```php
-header("Content-Security-Policy: default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com");
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 header('X-Frame-Options: DENY');
+header_remove('X-Powered-By');
 ```
+
+`frame-ancestors 'none'` and `X-Frame-Options: DENY` stop other sites from loading yours in an invisible frame (clickjacking). If the CSP blocks something the site needs (analytics, a map, a payment widget), the browser console names the domain: add only that domain to the matching directive.
+
+Pages with data of the logged-in user must never be stored by LiteSpeed Cache or Cloudflare:
+
+```php
+// bootstrap.php, after session_start()
+if (isset($_SESSION['user_id'])) {
+    header('Cache-Control: private, no-store');
+}
+```
+
+Cache poisoning happens when a cached page was built from a request header. Build absolute links and redirects from `APP_URL`, never from `$_SERVER['HTTP_HOST']` or `HTTP_X_FORWARDED_HOST`, and do not let Cloudflare "Cache Everything" cover pages that change per visitor.
+
+CORS, only when a page on another domain of yours calls this API with cookies:
+
+```php
+$allowedOrigins = ['https://app.example.com'];
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+if (in_array($origin, $allowedOrigins, true)) {
+    header('Access-Control-Allow-Origin: ' . $origin);
+    header('Access-Control-Allow-Credentials: true');
+    header('Vary: Origin');
+}
+```
+
+Never `Access-Control-Allow-Origin: *` on an API that uses the session, and never echo `HTTP_ORIGIN` without the list.
+
+## Composer dependencies (supply chain)
+
+- Commit `composer.lock`; on the server run `composer install --no-dev --optimize-autoloader` so the exact tested versions are installed.
+- Run `composer audit` before publishing and after adding a package. Check the package name letter by letter (typosquatting), its maintainer and its downloads on packagist.org.
+- `vendor/` stays above `public_html`, or is blocked by the `.htaccess` asset.
+- Never require a package from a personal URL or a `dev-master` branch in production.

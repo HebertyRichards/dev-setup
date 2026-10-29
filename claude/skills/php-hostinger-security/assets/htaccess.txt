@@ -9,6 +9,8 @@ Options -Indexes
     Require all denied
 </FilesMatch>
 RedirectMatch 404 /\.git
+# Composer packages are code, not pages (better: keep vendor/ above public_html)
+RedirectMatch 404 ^/vendor(/|$)
 
 RewriteEngine On
 
@@ -17,11 +19,19 @@ RewriteCond %{HTTPS} !=on
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
 <IfModule mod_headers.c>
+    # CSP: only this site's own files, plus Google Fonts and images over HTTPS.
+    # frame-ancestors 'none' + X-Frame-Options DENY: nobody can frame the site (clickjacking).
+    # If something stops loading (analytics, map, payment widget), the browser console names
+    # the blocked domain: add only that domain to the matching directive.
+    Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     Header always set X-Frame-Options "DENY"
     Header always set Strict-Transport-Security "max-age=31536000"
     Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    # Do not announce the PHP version (information disclosure)
+    Header always unset X-Powered-By
+    Header unset X-Powered-By
 </IfModule>
 
 # display_errors / log_errors: set them in hPanel's PHP configuration (see references/hostinger.md)

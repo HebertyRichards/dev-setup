@@ -1,6 +1,6 @@
 ---
 name: project-init
-description: Sets up the agent and decision docs of a project in any language - AGENTS.md (real commands, rules not visible in the code, definition of done), a CLAUDE.md that imports it, CONTEXT.md for business rules and the domain glossary, and docs/adr/ for decisions with real trade-offs - and checks them for generic advice, rules without a reason, rules enforced only in the front-end and secrets. Use when starting a new project, when a repo has no AGENTS.md or CLAUDE.md, or when the user asks to document business rules or architecture decisions.
+description: Sets up the agent and decision docs of a project in any language - AGENTS.md (real commands, rules not visible in the code, definition of done), a CLAUDE.md that imports it, CONTEXT.md for business rules and the domain glossary, and docs/adr/ for decisions with real trade-offs - and checks them for generic advice, rules without a reason, rules enforced only in the front-end and secrets. Use when the user starts a new site or system, accepts the offer to document a repo that has no AGENTS.md or CLAUDE.md, or asks to document business rules or architecture decisions. Not for a quick question or a single loose file.
 ---
 
 # Project init

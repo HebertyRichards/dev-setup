@@ -13,6 +13,7 @@ Security patterns and OWASP Top 10 mitigations for Node.js/Express applications.
 7. [Security Headers](#7-security-headers)
 8. [Secrets Management](#8-secrets-management)
 9. [Logging and Monitoring](#9-logging-and-monitoring)
+10. [dev-setup Essentials (Node 24 + MariaDB on Hostinger)](#10-dev-setup-essentials-node-24--mariadb-on-hostinger)
 
 ---
 
@@ -1066,6 +1067,243 @@ app.use(pinoHttp({
 
 ---
 
+## 10. dev-setup Essentials (Node 24 + MariaDB on Hostinger)
+
+The Node side of the dev-setup rules (the PHP side lives in the `php-hostinger-security` skill). Examples use Express, `mysql2/promise` (`db` is a pool, `db.execute(sql, params)`), `express-session` and Zod. Express 5 sends errors from async handlers to the error handler; on Express 4, wrap async handlers.
+
+### 10.1 Owner and tenant checks (IDOR, BOLA, cross-tenant access)
+
+`userId` and `tenantId` are saved in the session at login, from the user's row. They never come from params, body, query or headers.
+
+```javascript
+function requireLogin(req, res, next) {
+  if (!req.session.userId || !req.session.tenantId) {
+    return res.status(401).json({ error: 'Login required' });
+  }
+  next();
+}
+
+app.get('/api/orders/:id', requireLogin, async (req, res) => {
+  const [rows] = await db.execute(
+    'SELECT id, total_cents, status FROM orders WHERE id = ? AND user_id = ? AND tenant_id = ?',
+    [Number(req.params.id), req.session.userId, req.session.tenantId]
+  );
+  if (rows.length === 0) return res.status(404).json({ error: 'Not found' }); // 404, not 403
+  res.json(rows[0]);
+});
+```
+
+- INSERTs set `tenant_id` from `req.session.tenantId`, never from the body.
+- Reports, exports, searches, counts and JOINs filter by tenant too; unique keys include it (`UNIQUE (tenant_id, email)`).
+- Test before calling it done: user of tenant A requests ids of tenant B → 404 everywhere.
+
+### 10.2 Allowed fields and server-side prices (mass assignment, parameter tampering)
+
+```javascript
+import { z } from 'zod';
+
+// z.object() drops keys it does not list, so role, is_admin or price sent by the client are ignored
+const ProfileUpdate = z.object({
+  name: z.string().trim().min(1).max(100),
+  phone: z.string().trim().max(20).optional(),
+});
+
+app.patch('/api/me', requireLogin, async (req, res) => {
+  const parsed = ProfileUpdate.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid data' });
+  const { name, phone } = parsed.data;
+  await db.execute('UPDATE users SET name = ?, phone = ? WHERE id = ?', [name, phone ?? null, req.session.userId]);
+  res.status(204).end();
+});
+```
+
+Never: `Object.assign(user, req.body)`, an ORM `update({ data: req.body })`, or mysql2's object form `UPDATE users SET ? WHERE id = ?` with `req.body`.
+
+The client sends only ids and quantities; values come from the database:
+
+```javascript
+app.post('/api/checkout', requireLogin, async (req, res) => {
+  const productId = Number(req.body.productId);
+  const qty = Math.min(99, Math.max(1, Number.parseInt(req.body.qty, 10) || 1));
+  const [rows] = await db.execute('SELECT price_cents FROM products WHERE id = ? AND active = 1', [productId]);
+  if (rows.length === 0) return res.status(404).json({ error: 'Product not found' });
+  const totalCents = rows[0].price_cents * qty; // never req.body.price or req.body.total
+  // create the order with totalCents; status starts as 'pending' on the server
+});
+```
+
+### 10.3 Account takeover: password reset and sessions
+
+```javascript
+import crypto from 'node:crypto';
+import bcrypt from 'bcrypt';
+
+const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
+
+// Same answer whether the e-mail exists or not; put a rate limiter on this route (see A07)
+app.post('/api/password/forgot', async (req, res) => {
+  const [rows] = await db.execute('SELECT id FROM users WHERE email = ?', [String(req.body.email ?? '')]);
+  if (rows.length) {
+    const token = crypto.randomBytes(32).toString('hex');
+    await db.execute('DELETE FROM password_resets WHERE user_id = ?', [rows[0].id]);
+    await db.execute(
+      'INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, NOW() + INTERVAL 30 MINUTE)',
+      [sha256(token), rows[0].id]
+    );
+    const link = `${process.env.APP_URL}/reset?token=${token}`; // never req.headers.host
+    // send link by e-mail
+  }
+  res.json({ message: 'If this e-mail is registered, a link will arrive in a few minutes.' });
+});
+
+app.post('/api/password/reset', async (req, res) => {
+  const [rows] = await db.execute(
+    'SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > NOW()',
+    [sha256(String(req.body.token ?? ''))]
+  );
+  if (!rows.length) return res.status(400).json({ error: 'This link expired. Ask for a new one.' });
+  const userId = rows[0].user_id;
+  await db.execute('DELETE FROM password_resets WHERE user_id = ?', [userId]); // single use
+  await db.execute(
+    'UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?',
+    [await bcrypt.hash(String(req.body.password ?? ''), 12), userId]
+  );
+  res.status(204).end();
+});
+
+// At login (after req.session.regenerate) save userId, tenantId and sessionVersion.
+// Sessions older than the last password change are closed:
+app.use(async (req, res, next) => {
+  if (!req.session.userId) return next();
+  const [rows] = await db.execute('SELECT session_version FROM users WHERE id = ?', [req.session.userId]);
+  if (!rows.length || rows[0].session_version !== req.session.sessionVersion) {
+    return req.session.destroy(() => res.status(401).json({ error: 'Session ended. Log in again.' }));
+  }
+  next();
+});
+```
+
+Login errors are generic ("Wrong e-mail or password"). Changing e-mail or password asks for the current password and bumps `session_version`, then stores the new value in the current session.
+
+### 10.4 Fail closed and generic errors
+
+```javascript
+async function canEditInvoice(req, invoiceId) {
+  try {
+    const [rows] = await db.execute(
+      'SELECT 1 FROM invoices WHERE id = ? AND user_id = ? AND tenant_id = ?',
+      [invoiceId, req.session.userId, req.session.tenantId]
+    );
+    return rows.length > 0;
+  } catch (err) {
+    console.error('permission check failed', err);
+    return false; // an error never grants access
+  }
+}
+
+// Last middleware: no stack trace or SQL message reaches the client (information disclosure)
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: 'Something went wrong.' });
+});
+```
+
+The fallback rule for external APIs (timeout, retries, default answer) never applies to login, permission, token or payment checks.
+
+### 10.5 Safe redirect (open redirect)
+
+```javascript
+function safeRedirect(res, to, fallback = '/') {
+  const internal = typeof to === 'string' && /^\/(?![/\\])/.test(to); // "/x" yes; "//evil", "/\evil", "https://" no
+  return res.redirect(internal ? to : fallback);
+}
+
+app.get('/login/done', (req, res) => safeRedirect(res, req.query.next));
+```
+
+### 10.6 Fetching a URL given by a user (SSRF, open proxy)
+
+```javascript
+import dns from 'node:dns/promises';
+import net from 'node:net';
+
+const blocked = new net.BlockList();
+for (const [range, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
+  ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]]) {
+  blocked.addSubnet(range, bits, 'ipv4');
+}
+blocked.addSubnet('::1', 128, 'ipv6');
+blocked.addSubnet('fc00::', 7, 'ipv6');
+blocked.addSubnet('fe80::', 10, 'ipv6');
+
+const allowedHosts = new Set((process.env.FETCH_ALLOWED_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean));
+
+async function safeFetch(rawUrl) {
+  let url;
+  try { url = new URL(rawUrl); } catch { return null; }
+  if (url.protocol !== 'https:' || !allowedHosts.has(url.hostname)) return null;
+  const addresses = await dns.lookup(url.hostname, { all: true });
+  if (addresses.some((a) => blocked.check(a.address, a.family === 6 ? 'ipv6' : 'ipv4'))) return null;
+  const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(8000) }); // no redirects
+  return res.ok ? res.text() : null;
+}
+```
+
+The allow-list is the main defense (`fetch` resolves the name again, so the IP check alone does not stop DNS rebinding). Never expose a route that fetches any URL it receives: that is an open proxy.
+
+### 10.7 Headers, CORS and cache (CSP, clickjacking, cache poisoning)
+
+```javascript
+import helmet from 'helmet';
+import cors from 'cors';
+
+app.set('trust proxy', 1); // behind Hostinger's proxy or Cloudflare: real client IP for rate limits
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      imgSrc: ["'self'", 'data:', 'https:'],
+      frameAncestors: ["'none'"], // nobody can frame the site (clickjacking)
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+    },
+  },
+}));
+app.use('/api', cors({ origin: ['https://app.example.com'], credentials: true })); // never '*' or true with cookies
+
+// Answers with logged-in data are never stored by a CDN or proxy
+app.use((req, res, next) => {
+  if (req.session?.userId) res.set('Cache-Control', 'private, no-store');
+  next();
+});
+```
+
+Helmet removes `X-Powered-By`. Absolute links, redirects and e-mail links use `process.env.APP_URL`, never `req.headers.host` or `X-Forwarded-Host` (cache poisoning, reset-link poisoning).
+
+### 10.8 Data in API answers (data leakage)
+
+```javascript
+// List the columns; never SELECT * straight into res.json()
+const [rows] = await db.execute(
+  'SELECT id, name, created_at FROM customers WHERE tenant_id = ? ORDER BY id DESC LIMIT 50',
+  [req.session.tenantId]
+);
+res.json(rows);
+```
+
+### 10.9 Dependencies with pnpm (supply chain)
+
+- Commit `pnpm-lock.yaml`; deploy with `pnpm install --frozen-lockfile`.
+- Run `pnpm audit --prod` in CI, after adding a package and before publishing.
+- Before `pnpm add`: check the exact name (typosquatting), the maintainer, weekly downloads and whether it runs install scripts. pnpm 10 and later hold dependency install scripts until you approve them with `pnpm approve-builds`; approve only packages you recognize.
+- No git or URL dependencies and no `*` versions.
+
+### 10.10 Scanner
+
+`python <skills>/security-pen-testing/scripts/vulnerability_scanner.py --target api --source .` flags SQL injection, XSS, SSRF, command injection, path traversal and hardcoded secrets in JS/TS. It cannot see authorization, tenants, mass assignment or fail-open logic: review those with 10.1 to 10.4.
+
+---
+
 ## Quick Reference: Security Checklist
 
 ### Authentication
@@ -1095,6 +1333,13 @@ app.use(pinoHttp({
 - [ ] Alert on anomalies
 
 ### Dependencies
-- [ ] npm audit in CI
+- [ ] `pnpm audit --prod` in CI (`npm audit` only in npm projects)
 - [ ] Automated dependency updates
-- [ ] Lock file committed
+- [ ] Lock file committed, installed with `--frozen-lockfile`
+
+### Access (section 10)
+- [ ] Owner and tenant from the session in every query
+- [ ] Allow-listed fields; prices and roles computed on the server
+- [ ] Errors in security checks deny (fail closed)
+- [ ] Redirects internal only; user URLs fetched only through `safeFetch`
+- [ ] `Cache-Control: private, no-store` on logged-in answers

@@ -550,6 +550,149 @@ If any of these bypass rate limiting, the implementation needs hardening.
 
 ---
 
+## Cross-Tenant Access Testing
+
+Setup: two tenants (A and B) with one regular user each, plus an admin of tenant A.
+
+1. As each user, list the ids of the objects they own (orders, customers, files, invoices).
+2. As user A, request every id of tenant B on every endpoint and method: read, update, delete, exports (CSV/PDF), search, autocomplete, reports, counts, file downloads and webhooks.
+3. Try tenant selectors controlled by the client: `?tenant_id=B`, `company_id` in the body, an `X-Tenant-ID` header, tenant B's subdomain with tenant A's cookie, and edited token claims.
+4. As user A, create objects with `tenant_id=B` in the body. The server must ignore it and use tenant A.
+5. Check aggregate leaks: dashboards and totals for A must not change when B adds data.
+
+Expected: 404 (or 403) and no data from B anywhere, including counts and error messages.
+
+```sql
+-- BAD: tenant taken from the request, or not filtered at all
+SELECT * FROM invoices WHERE id = ?
+-- GOOD: id from the request, tenant from the session
+SELECT id, total FROM invoices WHERE id = ? AND tenant_id = ?
+```
+
+---
+
+## Parameter Tampering
+
+```
+# Prices and totals sent by the client
+POST /checkout   {"product_id": 7, "qty": 1, "price": 0.01, "total": 0.01}
+
+# Out-of-range values
+{"qty": -5}   {"qty": 99999999}   {"discount": 100}   {"installments": 0}
+
+# Hidden fields and state
+status=paid   role=admin   user_id=<other user>   coupon=<invented code>
+
+# Skipping steps of a flow
+call /checkout/confirm without going through /checkout/payment
+```
+
+Expected: the server recomputes prices and totals from the database, rejects values out of range, validates coupons itself, and enforces the order of the flow (state machine).
+
+---
+
+## Account Takeover Checks
+
+| # | Test | Expected |
+|---|------|----------|
+| 1 | Password-reset poisoning: request a reset with `Host: evil.example` or `X-Forwarded-Host: evil.example` | The e-mailed link uses the real domain |
+| 2 | Reset token reuse: open the same link twice | The second use fails |
+| 3 | Reset token lifetime: use the link after 60 minutes | Expired |
+| 4 | Token entropy: request several tokens and compare | Random, at least 128 bits, not based on time or the user id |
+| 5 | User enumeration: login and reset with an existing and an unknown e-mail | Same message, similar response time |
+| 6 | Sessions after reset: logged in on device 1, reset the password on device 2 | Device 1 is logged out |
+| 7 | E-mail or password change without the current password | Rejected |
+| 8 | Social login with an unverified e-mail matching an existing account | No access to the existing account |
+
+---
+
+## Open Redirect Payloads
+
+```
+/login?next=https://evil.example
+/login?next=//evil.example
+/login?next=/\evil.example
+/login?next=https:evil.example
+/login?next=%2F%2Fevil.example
+/login?next=https://real-site.example.evil.example
+/login?next=javascript:alert(1)
+```
+
+Expected: only paths on the same site; everything else falls back to `/`.
+
+---
+
+## Open Proxy Check
+
+Look for every feature that fetches a URL: `/proxy?url=`, `/fetch`, link previews, image import, PDF or screenshot generators, "test webhook" buttons.
+
+```
+?url=https://example.com/                          # any external site fetched = open proxy
+?url=http://127.0.0.1:3306/                        # internal port
+?url=http://169.254.169.254/latest/meta-data/      # cloud metadata
+?url=file:///etc/passwd                            # other schemes
+```
+
+Expected: only allow-listed hosts over HTTPS; everything else refused before any request is made. See "SSRF Detection Techniques" above for bypasses.
+
+---
+
+## Web Cache Poisoning and Deception
+
+Poisoning (a request header that is not part of the cache key changes a cached page). Always add a cache-buster parameter so the test does not poison real visitors:
+
+```
+GET /?cb=8317 HTTP/1.1
+Host: real-site.example
+X-Forwarded-Host: evil.example
+
+# Repeat the same URL without the header. If the response still contains evil.example, the cache is poisoned.
+# Also try: X-Forwarded-Scheme, X-Original-URL, X-Host, X-Forwarded-Port, unusual query parameters.
+```
+
+Deception (a private page stored as if it were a static file):
+
+```
+# Logged in, open:
+/account.php/nonexistent.css
+/account.php;.css
+/api/me?x=.js
+
+# Then request the same URL logged out or from another browser: personal data in the answer = deception
+```
+
+Expected: authenticated pages answer with `Cache-Control: private, no-store`, and cache headers such as `cf-cache-status` (Cloudflare) or `x-litespeed-cache` are never a HIT on them.
+
+---
+
+## Clickjacking and CSP Checks
+
+```html
+<!-- Save on another origin as test.html and open it in a browser -->
+<iframe src="https://real-site.example/account.php" width="800" height="600"></iframe>
+```
+
+Expected: the frame stays blank or is refused, because the response has `Content-Security-Policy: ... frame-ancestors 'none'` (or a short list) and/or `X-Frame-Options: DENY`.
+
+```bash
+curl -sI https://real-site.example/ | grep -iE 'content-security-policy|x-frame-options|cache-control|x-powered-by'
+```
+
+CSP review: no `'unsafe-eval'`, no `*` or bare `https:` in `script-src`, `object-src 'none'`, `base-uri 'self'`. A `Content-Security-Policy-Report-Only` header alone does not protect anything. `X-Powered-By` should be absent (information disclosure).
+
+---
+
+## Fail-Open Probes
+
+Full method in `owasp_top_10_checklist.md` (A10). Quick probes:
+
+- Send the wrong type or shape: `{"user_id": []}`, `{"amount": "abc"}`, a missing CSRF field, a 10 KB token.
+- In staging, make a dependency slow or unavailable: the permission, payment or token-validation service.
+
+Expected: the request is denied with a generic message, nothing is written, and the error is logged.
+
+---
+
 ## Static Analysis Tool Configurations
 
 ### CodeQL Custom Rules

@@ -292,7 +292,7 @@ app.use(helmet({
 |------|----------|----------|
 | `references/api_design_patterns.md` | REST vs GraphQL, versioning, error handling, pagination | Designing new APIs |
 | `references/database_optimization_guide.md` | Indexing strategies, query optimization, N+1 solutions | Fixing slow queries |
-| `references/backend_security_practices.md` | OWASP Top 10, auth patterns, input validation | Security hardening |
+| `references/backend_security_practices.md` | OWASP Top 10, auth patterns, input validation; section 10: owner/tenant checks, mass assignment, password reset, fail closed, safe redirect, SSRF-safe fetch, headers/CORS/cache, pnpm supply chain | Security hardening; any Node route, login, password reset, multi-tenant data or URL fetching |
 
 ---
 

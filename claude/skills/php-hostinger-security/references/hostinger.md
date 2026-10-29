@@ -41,9 +41,10 @@ Do not suggest CQRS, microservices or a load balancer for a single shared-hostin
 ## Cloudflare in front (optional, free plan)
 
 - SSL mode "Full (strict)". "Flexible" plus the HTTPS redirect causes a redirect loop.
-- Turn on the WAF managed rules available on the plan and one rate-limiting rule for `/login.php`.
-- Cache static assets only; never cache pages behind login.
+- Turn on the WAF managed rules available on the plan and one rate-limiting rule for `/login.php` and the password reset form.
+- Cache static assets only; never cache pages behind login. Do not use a "Cache Everything" rule on the whole site: pages that change per visitor or per header can be stored and served to everyone (cache poisoning, data leak). Logged-in pages also send `Cache-Control: private, no-store` (recipes) as a safety net.
+- LiteSpeed Cache (WordPress or the plugin) follows the same rule: exclude logged-in users, cart, checkout and account pages.
 
 ## Node.js on Hostinger
 
-Node apps run differently (managed Node app or VPS). This skill covers PHP; for Node use `senior-backend` with the same rules (prepared statements, escaping, CSRF, sessions, timeouts).
+Node apps run differently (managed Node app or VPS). This skill covers PHP; for Node follow section 10 of `senior-backend/references/backend_security_practices.md` (the same rules in Node) and run `vulnerability_scanner.py --source .` from `security-pen-testing`.

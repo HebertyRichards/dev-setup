@@ -2,7 +2,8 @@
 """php_security_scanner.py - flag common security bugs in a PHP project.
 
 Stdlib only. Heuristic: it points at lines to check, it does not prove the code is safe
-(authorization and business rules still need a human/agent review).
+(authorization and business rules still need a human/agent review). AUTHZ-01, MASS-02,
+TAMPER-01, FAIL-01 and SSRF-02 are hints: read the line and decide.
 
 Usage:
   python php_security_scanner.py path/to/project
@@ -45,6 +46,21 @@ SECRET_ASSIGN = re.compile(
 SECRET_DEFINE = re.compile(
     r"define\s*\(\s*['\"]\w*(?:PASS|SENHA|SECRET|TOKEN|KEY)\w*['\"]\s*,\s*(['\"])[^'\"]+\1", I)
 PDO_LITERAL_PASS = re.compile(r"new\s+PDO\s*\([^)]*,[^,)]*,\s*(['\"])[^'\"]+\1", I)
+URL_INPUT = re.compile(r"\$_(?:GET|POST|REQUEST|COOKIE)\b")          # $_FILES excluded: local temp files
+SG_KEY = re.compile(r"\$_(?:GET|POST|REQUEST|COOKIE)\s*\[\s*['\"](\w+)['\"]")
+WHERE_ID = re.compile(r"\bWHERE\s+(?:[`\w]+\.)?`?id`?\s*=\s*(?:\?|:\w+)", I)
+OWNER_COL = re.compile(r"user_?id|owner|tenant|account_?id|customer_?id|author_?id|created_by|empresa", I)
+TENANT_KEY = re.compile(r"^(?:tenant|empresa|company|account|org|organization)_?id$", I)
+TAMPER_KEY = re.compile(
+    r"^(?:price|preco|valor|total|amount|discount|desconto|role|is_?admin|status|user_?id|owner_?id)(?:_\w+)?$", I)
+MASS_ALL = re.compile(
+    r"(?:->|::)\s*(?:execute|create|fill|forceFill|update|insert|save)\s*\(\s*"
+    r"(?:\$_(?:POST|GET|REQUEST)\s*\)|\$request\s*->\s*(?:all|input|post)\s*\(\s*\)\s*\))", I)
+FETCH_CALL = re.compile(
+    r"(?<![\w>$])(?:curl_init|file_get_contents|fopen|get_headers|readfile|copy|simplexml_load_file|getimagesize)\s*\(", I)
+TOKEN_VAR = re.compile(r"\$(\w*(?:token|reset|nonce|code|codigo|otp)\w*)\s*=(?!=)", I)
+PREDICTABLE = re.compile(r"\b(?:uniqid|mt_rand|rand|lcg_value|microtime|time)\s*\(", I)
+HOST_HEADER = re.compile(r"\$_SERVER\s*\[\s*['\"]HTTP_(?:X_FORWARDED_)?HOST['\"]\s*\]")
 
 RULES = {
     "SQL-01": ("User input ($_GET/$_POST...) inside SQL: SQL injection.",
@@ -68,7 +84,43 @@ RULES = {
     "LFI-01": ("include/require with a path from the user.",
                "Map allowed pages in a fixed array/match; never include a user-given name."),
     "REDIR-01": ("Redirect to a URL from the user (open redirect).",
-                 "Redirect only to internal paths or to a fixed allow-list."),
+                 "Use safe_redirect() from the recipes (internal paths only) or a fixed allow-list of domains."),
+    "AUTHZ-01": ("Record found by an id from the request with no owner or tenant filter (IDOR/BOLA): "
+                 "check that this user may access it.",
+                 "Add AND user_id = ? (and AND tenant_id = ?) with values from the session; answer 404 when "
+                 "nothing comes back. Public or admin-only data: end the line with // scan-ok: reason."),
+    "AUTHZ-02": ("Tenant/company id taken from the request (cross-tenant access).",
+                 "Use the tenant id saved in the session at login (tenant_id() in the recipes)."),
+    "MASS-01": ("The whole request array is saved (mass assignment): an attacker can add fields such as role or price.",
+                "Keep only allowed fields: $data = array_intersect_key($_POST, $allowed) + $allowed; bind each one."),
+    "MASS-02": ("Loop over every submitted field: check it cannot write fields the form does not have (mass assignment).",
+                "Loop over a fixed list of allowed field names instead of over the request."),
+    "TAMPER-01": ("Price, total, discount, role, status or owner read from the request (parameter tampering): check it.",
+                  "Load prices from the database and set totals, roles, status and owner on the server."),
+    "FAIL-01": ("An error returns true: if this decides access, an exception lets the request through (fail open).",
+                "In security checks, log the error and return false (deny)."),
+    "SSRF-01": ("The server fetches a URL or path that comes from the user (SSRF / open proxy).",
+                "Use safe_fetch() from the recipes: HTTPS only, allow-listed host, public IP, no redirects."),
+    "SSRF-02": ("A URL variable is fetched in a file that reads a URL from the request: check it is not user-controlled.",
+                "Use safe_fetch() from the recipes: HTTPS only, allow-listed host, public IP, no redirects."),
+    "RAND-01": ("Token or code made with a predictable function (uniqid/rand/time): it can be guessed (account takeover).",
+                "Use bin2hex(random_bytes(32)) for tokens and random_int() for numeric codes."),
+    "HOST-01": ("Link or redirect built from the Host header: an attacker can point it to their site "
+                "(password-reset poisoning, cache poisoning).",
+                "Build absolute links from APP_URL in .env."),
+    "CORS-01": ("CORS sends back the request Origin: any site can read this API with the user's cookies.",
+                "Compare HTTP_ORIGIN with a fixed list before sending it back, and add Vary: Origin."),
+    "CORS-02": ("CORS open to every site (*).",
+                "Fine only for public data without cookies; otherwise send a fixed list of origins."),
+    "LEAK-01": ("SELECT * sent as JSON: every column (password hash, tokens, other fields) reaches the browser.",
+                "List only the columns the page needs in the SELECT."),
+    "HDR-01": ("No Content-Security-Policy or anti-framing header found (clickjacking, bigger XSS impact).",
+               "Copy assets/htaccess.txt to public_html/.htaccess, or send the headers from bootstrap.php."),
+    "CACHE-01": ("Pages show logged-in data but nothing sends Cache-Control: no-store "
+                 "(a cache can serve one user's page to others).",
+                 "In bootstrap.php: if (isset($_SESSION['user_id'])) header('Cache-Control: private, no-store');"),
+    "DEP-01": ("composer.json without composer.lock: each install can pull different, unaudited versions (supply chain).",
+               "Run composer update once, commit composer.lock, and run composer audit before publishing."),
     "ERR-01": ("display_errors enabled: shows internals to every visitor.",
                "Production: display_errors = 0, log_errors = 1."),
     "SECRET-01": ("Password or key written in the code.",
@@ -178,9 +230,54 @@ def scan_lines(rel, lines):
         if re.search(r"\b(?:include|require)(?:_once)?\b", line, I) and has_sg:
             add("LFI-01", "CRITICAL")
         if re.search(r"header\s*\(\s*['\"]Location:", line, I) and has_sg:
-            add("REDIR-01", "MEDIUM")
+            # the whole destination comes from the user = open redirect; a value after a fixed path = check it
+            whole = re.search(r"Location:\s*(?:['\"]\s*\.\s*|\{?)\$_(?:GET|POST|REQUEST|COOKIE)", line, I)
+            add("REDIR-01", "HIGH" if whole else "MEDIUM")
         if re.search(r"ini_set\s*\(\s*['\"]display_errors['\"]\s*,\s*['\"]?(?:1|on|true)['\"]?\s*\)", line, I):
             add("ERR-01", "MEDIUM")
+
+        # Authorization: a record looked up by an id from the request, with no owner/tenant column
+        if WHERE_ID.search(line) and not OWNER_COL.search(line):
+            if URL_INPUT.search(" ".join(lines[n - 1:n + 3])):   # this line and the next three
+                add("AUTHZ-01", "MEDIUM")
+        keys = SG_KEY.findall(line)
+        if any(TENANT_KEY.match(k) for k in keys):
+            add("AUTHZ-02", "HIGH")
+        elif any(TAMPER_KEY.match(k) for k in keys):
+            add("TAMPER-01", "MEDIUM")
+
+        # Mass assignment
+        if MASS_ALL.search(line):
+            add("MASS-01", "HIGH")
+        elif re.search(r"\bforeach\s*\(\s*\$_(?:POST|GET|REQUEST)\s+as\s+\$\w+\s*=>", line, I):
+            add("MASS-02", "MEDIUM")
+
+        # Fail open: a catch that answers "yes"
+        if re.search(r"\bcatch\s*\(", line, I):
+            nxt = lines[n] if n < len(lines) else ""
+            if re.search(r"\breturn\s+true\s*;", line, I) or re.match(r"\s*return\s+true\s*;", nxt, I):
+                add("FAIL-01", "MEDIUM")
+
+        # SSRF / open proxy: the server fetches something named by the user
+        if (FETCH_CALL.search(line) or "CURLOPT_URL" in line) and URL_INPUT.search(line):
+            add("SSRF-01", "HIGH")
+
+        # Predictable tokens (password reset, e-mail confirmation, OTP)
+        tok = TOKEN_VAR.search(line)
+        if tok and not re.search(r"expir|_at$|ttl|time|date|len", tok.group(1), I) \
+                and PREDICTABLE.search(line[tok.end():]):
+            add("RAND-01", "HIGH")
+
+        # Absolute links from the Host header (reset-link and cache poisoning)
+        if HOST_HEADER.search(line) and re.search(r"https?:|//|Location|href|src=|mail|url|link", line, I):
+            add("HOST-01", "MEDIUM")
+
+        # CORS
+        if re.search(r"Access-Control-Allow-Origin", line, I):
+            if "HTTP_ORIGIN" in line:
+                add("CORS-01", "HIGH")
+            elif re.search(r"Access-Control-Allow-Origin\s*:\s*\*", line, I):
+                add("CORS-02", "MEDIUM")
 
         if secret:
             add("SECRET-01", "HIGH")
@@ -234,6 +331,15 @@ def scan_file_level(rel, text, lines):
     n, line = first_line(lines, r"\bpassword_verify\s*\(")
     if n and "session_regenerate_id" not in text:
         out.append(finding("SESS-02", "MEDIUM", rel, n, line))
+    # a URL read from the request in one line and fetched from a variable in another
+    n, line = first_line(lines, r"(?<![\w>$])(?:curl_init|file_get_contents|get_headers)\s*\(\s*\$(?!_)")
+    if n and "safe_fetch" not in text and re.search(
+            r"\$_(?:GET|POST|REQUEST)\s*\[\s*['\"]\w*(?:url|uri|link|callback|webhook|endpoint|feed|src|image|avatar|site)\w*['\"]",
+            text, I):
+        out.append(finding("SSRF-02", "MEDIUM", rel, n, line))
+    n, line = first_line(lines, r"\bSELECT\s+\*\s+FROM\b")
+    if n and re.search(r"\bjson_encode\s*\(", text, I):
+        out.append(finding("LEAK-01", "MEDIUM", rel, n, line))
     return out
 
 
@@ -256,7 +362,7 @@ def env_exposed(root, env_path):
 
 
 def scan(root):
-    findings, texts, files = [], {}, 0
+    findings, texts, files, htaccess = [], {}, 0, []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for name in filenames:
@@ -264,6 +370,11 @@ def scan(root):
             rel = os.path.relpath(path, root).replace("\\", "/")
             if name == ".env" and env_exposed(root, path):
                 findings.append(finding("ENV-01", "HIGH", rel, 1))
+            if name == ".htaccess":
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    htaccess.append(fh.read())
+            if name == "composer.json" and not os.path.exists(os.path.join(dirpath, "composer.lock")):
+                findings.append(finding("DEP-01", "MEDIUM", rel, 1))
             if not name.lower().endswith((".php", ".phtml", ".inc")):
                 continue
             files += 1
@@ -286,6 +397,17 @@ def scan(root):
         if n and not re.search(r"attempt|tentativa|rate.?limit|throttl|lockout", alltext, I):
             findings.append(finding("RL-01", "MEDIUM", rel, n, line))
             break
+    if texts:
+        headers = alltext + "\n" + "\n".join(htaccess)
+        if not (re.search(r"content-security-policy", headers, I)
+                and re.search(r"x-frame-options|frame-ancestors", headers, I)):
+            findings.append(finding("HDR-01", "MEDIUM", sorted(texts)[0], 1))
+        if not re.search(r"no-store", headers, I):
+            for rel, (_, lines) in sorted(texts.items()):
+                n, line = first_line(lines, r"\$_SESSION\s*\[\s*['\"]user_id['\"]\s*\]")
+                if n:
+                    findings.append(finding("CACHE-01", "MEDIUM", rel, n, line))
+                    break
     findings.sort(key=lambda f: (SEVERITIES.index(f["severity"]), f["file"], f["line"]))
     return files, findings
 
@@ -333,7 +455,18 @@ foreach ($orders as $o) {
 }
 $ch = curl_init('https://api.example.com/shipping');
 """,
+    "public_html/order.php": """<?php
+if (empty($_SESSION['user_id'])) { exit; }
+$st = $pdo->prepare('SELECT * FROM orders WHERE id = ?');
+$st->execute([$_GET['id']]);
+echo json_encode($st->fetch());
+$up = $pdo->prepare('UPDATE users SET name = :name, role = :role WHERE id = :id');
+$up->execute($_POST);
+$preview = file_get_contents($_GET['url']);
+header('Location: ' . $_GET['next']);
+""",
     "public_html/.env": "DB_PASS=secret\n",
+    "composer.json": "{\"require\": {\"guzzlehttp/guzzle\": \"^7.0\"}}\n",
 }
 
 

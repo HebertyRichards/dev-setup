@@ -1,13 +1,32 @@
 ---
 name: "dependency-auditor"
-description: "Audit and manage dependencies across multi-language projects. Identifies vulnerabilities, license conflicts, transitive dependency risks, and safe-upgrade paths. Use when auditing third-party packages before release, investigating a CVE, planning a major version bump, or running a license-compliance review. Examples: 'audit our npm dependencies', 'do we have GPL contamination', 'plan the upgrade to React 19'."
+description: "Audit and manage dependencies across multi-language projects (pnpm, npm, Composer, pip and more). Identifies vulnerabilities, supply-chain risks (typosquatting, install scripts, missing lockfiles), license conflicts, transitive dependency risks, and safe-upgrade paths. Use when adding a package, auditing third-party packages before release, investigating a CVE, planning a major version bump, or running a license-compliance review. Examples: 'audit our dependencies', 'is this package safe to add', 'do we have GPL contamination', 'plan the upgrade to React 19'."
 ---
 
 # Dependency Auditor
 
 > **Skill Type:** POWERFUL · **Category:** Engineering · **Domain:** Dependency Management & Security
 
-Offline, deterministic dependency auditing across 8+ package ecosystems. The three scripts are pattern-matchers over manifests/lockfiles — they do **not** call live advisory APIs; pair their findings with `npm audit` / `pip-audit` / `cargo audit` for current CVE coverage.
+Offline, deterministic dependency auditing across 8+ package ecosystems. The three scripts are pattern-matchers over manifests/lockfiles — they do **not** call live advisory APIs, and the scanner's built-in CVE list is a small sample. **A clean result from `dep_scanner.py` does not mean "no known vulnerabilities"**: always run the live advisory command for the project's lockfile.
+
+## Live advisories (always run these)
+
+| Lockfile | Command |
+|---|---|
+| `pnpm-lock.yaml` (default in dev-setup) | `pnpm audit --prod` |
+| `composer.lock` | `composer audit` |
+| `package-lock.json` | `npm audit --omit=dev` (`npm audit` fails in a pnpm project: there is no package-lock.json) |
+| `requirements.txt` / `poetry.lock` | `pip-audit` |
+| `Cargo.lock` / `go.sum` / `Gemfile.lock` | `cargo audit` / `govulncheck ./...` / `bundle audit check --update` |
+
+`dep_scanner.py` prints the matching command in its recommendations.
+
+## Supply-chain checks before adding a package
+
+1. Exact name, letter by letter, against the official docs (typosquatting: `expres`, `lodahs`, `laravel/framwork`).
+2. Maintainer, weekly downloads, last release and repository: a brand-new package with a famous-sounding name is a red flag.
+3. Install scripts: look for `preinstall`/`install`/`postinstall` in its `package.json`, or Composer `scripts`/plugins.
+4. Commit the lockfile, install in CI and on the server with `pnpm install --frozen-lockfile` / `composer install`, never with an unpinned `*` version or a git/URL dependency.
 
 ## Quick Start
 
@@ -30,7 +49,7 @@ Consume the outputs: `scan.json` findings drive which packages to pin/patch now;
 
 | Language | Manifests parsed |
 |---|---|
-| JavaScript/Node | package.json, package-lock.json, yarn.lock |
+| JavaScript/Node | package.json, package-lock.json, yarn.lock, pnpm-lock.yaml |
 | Python | requirements.txt, pyproject.toml, Pipfile.lock, poetry.lock |
 | Go | go.mod, go.sum |
 | Rust | Cargo.toml, Cargo.lock |
@@ -61,7 +80,7 @@ Prioritization: security patches > bug fixes > feature updates > major rewrites;
 
 ## Scripts (accurate capability claims)
 
-- **`scripts/dep_scanner.py`** — multi-format parser; built-in offline vulnerability pattern set (~16 CVE patterns — a smoke layer, not a replacement for live advisories); transitive resolution from lockfiles; JSON + text output.
+- **`scripts/dep_scanner.py`** — multi-format parser (skips `node_modules/`, `vendor/`, `.git/`); built-in offline vulnerability sample (a handful of 2021-2024 CVEs — a smoke layer, never a replacement for the live advisories above); transitive resolution from lockfiles; recommends the live audit command and flags a missing lockfile; JSON + text output. `dep_scanner.py` does not parse the Java and C#/.NET manifests listed in the table above.
 - **`scripts/license_checker.py`** — license detection from package metadata; compatibility matrix across 20+ license types; `--policy permissive|strict`; conflict detection with remediation.
 - **`scripts/upgrade_planner.py`** — semver-based breaking-change prediction; risk-ordered migration plan with testing checklist and timeline estimation.
 

@@ -1,6 +1,6 @@
 ---
 name: mobile-first-design
-description: Builds and reviews responsive front-ends mobile-first - phone CSS first, min-width breakpoints, 16px form fields, 48px touch targets, no horizontal scroll, sized and lazy images - with a look specific to the business instead of the generic AI template style. Use when creating or changing any page, landing page, template, layout or CSS, when a site "breaks on mobile" or "looks generic", and before calling front-end work done.
+description: Builds and reviews responsive front-ends mobile-first - phone CSS first, min-width breakpoints, 16px form fields, 48px touch targets, no horizontal scroll, sized and lazy images - with a look specific to the business instead of the generic AI template style. Use when creating a new page, landing page or template, reworking a layout, when a site "breaks on mobile" or "looks generic", or when the user asks for a mobile or design review. Not needed for small tweaks such as changing a text, a color or one CSS value.
 ---
 
 # Mobile-first design
