@@ -473,6 +473,17 @@ function Install-ClaudeCode {
     }
 }
 
+# Estatisticas de uso do T3 Code desligadas: o app le esta variavel do ambiente do usuario.
+# So grava se ela ainda nao existe, entao quem trocar para true nao perde a escolha ao rodar de novo.
+function Disable-T3CodeTelemetry {
+    $name = 'T3CODE_TELEMETRY_ENABLED'
+    $current = [Environment]::GetEnvironmentVariable($name, 'User')
+    if ($null -ne $current) { Write-Host "$name ja definida ($current): mantida como esta"; return }
+    [Environment]::SetEnvironmentVariable($name, 'false', 'User')
+    Set-Item "env:$name" 'false'
+    Write-Host "Estatisticas de uso do T3 Code desligadas ($name=false nas variaveis do usuario)"
+}
+
 # App de janela do T3 Code (github.com/pingdotgg/t3code, MIT). Usa o login, as skills e o
 # CLAUDE.md do Claude Code. O winget confere o SHA256 do instalador; depois o app se atualiza sozinho.
 function Install-T3Code {
@@ -480,6 +491,7 @@ function Install-T3Code {
     if ($SkipT3Code) { Write-Host 'Pulado (-SkipT3Code)'; return }
     try {
         Install-WingetPackage 'T3Tools.T3Code'
+        Disable-T3CodeTelemetry
     } catch {
         # Peca opcional e ainda em versao inicial: nao derruba o resto do setup
         Warn "T3 Code nao foi instalado: $($_.Exception.Message). Tente depois: winget install --id T3Tools.T3Code -e"

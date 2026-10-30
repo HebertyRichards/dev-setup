@@ -466,8 +466,33 @@ with open(sys.argv[1], "rb") as f:
 print(base64.b64encode(h.digest()).decode())' "$1"
 }
 
+# Estatisticas de uso do T3 Code desligadas. O app le a variavel abrindo o shell do usuario
+# com "-ilc", por isso ela vai no ~/.bashrc (ou ~/.zshrc). So grava se a variavel ainda nao
+# aparece no arquivo, entao quem trocar para true nao perde a escolha ao rodar de novo.
+t3code_telemetry_off() {
+  local rc
+  case "$TARGET_SHELL" in
+    */zsh) rc="$TARGET_HOME/.zshrc" ;;
+    */bash | "") rc="$TARGET_HOME/.bashrc" ;;
+    *) warn "shell $TARGET_SHELL: para desligar as estatisticas do T3 Code, defina T3CODE_TELEMETRY_ENABLED=false no perfil dele"; return 0 ;;
+  esac
+  if as_user 'grep -qs "T3CODE_TELEMETRY_ENABLED" "$1"' "$rc"; then
+    echo "T3CODE_TELEMETRY_ENABLED ja definida em $rc: mantida como esta"
+  else
+    as_user 'printf "\n# dev-setup: estatisticas de uso do T3 Code desligadas (troque para true para ligar)\nexport T3CODE_TELEMETRY_ENABLED=false\n" >> "$1"' "$rc"
+    echo "estatisticas de uso do T3 Code desligadas (T3CODE_TELEMETRY_ENABLED=false em $rc)"
+  fi
+}
+
 install_t3code() {
   if [ "${SKIP_T3CODE:-0}" = 1 ]; then echo "pulado (SKIP_T3CODE=1)"; return 0; fi
+  install_t3code_app
+  if command -v t3code >/dev/null 2>&1 || [ -x "$TARGET_HOME/.local/bin/t3code" ]; then
+    t3code_telemetry_off
+  fi
+}
+
+install_t3code_app() {
   local arch suffix yml manifest ver file sha tmp
   case "$(uname -m)" in
     x86_64) arch=x64 ;;

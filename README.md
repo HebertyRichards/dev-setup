@@ -159,7 +159,7 @@ Se aparecer **ERRO** em vermelho, veja a [seção 12](#12-deu-problema-peça-aju
 8. **Python**: se não houver um `python.exe` de verdade (o de `WindowsApps` é só o atalho da Store), instala o `Python.Python.3.14` pelo winget, com o Python no PATH.
 9. **Claude Code**: se o comando `claude` não existir, baixa o instalador oficial (`claude.ai/install.ps1`), que confere o SHA256 do programa e instala em `%USERPROFILE%\.local\bin`. Avisa se faltar o Git.
 10. **Skills e regras**: copia `claude\skills\*` para `%USERPROFILE%\.claude\skills\` e grava o bloco de `claude\CLAUDE.md` no `%USERPROFILE%\.claude\CLAUDE.md`. Detalhes na [seção 9](#9-claude-code-com-skills-prontas).
-11. **T3 Code**: instala o `T3Tools.T3Code` pelo winget, que confere o SHA256 do instalador. É a última etapa: se falhar, aparece um AVISO e o resto continua instalado. Depois, o próprio app se atualiza.
+11. **T3 Code**: instala o `T3Tools.T3Code` pelo winget, que confere o SHA256 do instalador, e desliga as estatísticas de uso (variável de usuário `T3CODE_TELEMETRY_ENABLED=false`, só se ainda não existir). É a última etapa: se falhar, aparece um AVISO e o resto continua instalado. Depois, o próprio app se atualiza.
 
 **Onde as coisas ficam**
 
@@ -233,7 +233,7 @@ Por que não usar o PHP da distro: as distros aplicam a correção sem mudar o n
 6. **pnpm**: usa o instalador oficial `get.pnpm.io`, que confere a assinatura e roda `pnpm setup`. Esse comando grava o `PNPM_HOME` no `.bashrc`/`.zshrc`.
 7. **Python**: o pacote `python3` entra junto com as ferramentas básicas (curl, git etc.).
 8. **Claude Code e skills**: rodam no seu usuário, não no root. Se o `claude` não existir, usa o instalador oficial (`claude.ai/install.sh`), que confere o SHA256 e instala em `~/.local/bin`. Depois copia as skills para `~/.claude/skills/` e grava o bloco de regras no `~/.claude/CLAUDE.md` ([seção 9](#9-claude-code-com-skills-prontas)).
-9. **T3 Code**: lê a versão mais nova no `latest-linux.yml` da página oficial de releases, baixa o app e confere o SHA-512 dele antes de instalar. No Ubuntu/Debian, instala o pacote `.deb` (comando `t3code`). No Fedora/Alma/Rocky, instala o AppImage em `~/.local/bin/t3code`, com atalho no menu e a `fuse-libs`, de que ele precisa. Se algo falhar, só avisa.
+9. **T3 Code**: lê a versão mais nova no `latest-linux.yml` da página oficial de releases, baixa o app e confere o SHA-512 dele antes de instalar. No Ubuntu/Debian, instala o pacote `.deb` (comando `t3code`). No Fedora/Alma/Rocky, instala o AppImage em `~/.local/bin/t3code`, com atalho no menu e a `fuse-libs`, de que ele precisa. Depois desliga as estatísticas de uso com `export T3CODE_TELEMETRY_ENABLED=false` no `~/.bashrc` (ou `~/.zshrc`), só se a variável ainda não estiver lá. Se algo falhar, só avisa.
 
 **Opções** (variáveis antes do comando)
 ```bash
@@ -434,7 +434,7 @@ Para trocar o modo de uma conversa só, use o menu ao lado do modelo, embaixo da
 <summary>Detalhes técnicos: abrir pelo terminal, uso de dados e espaço em disco</summary>
 
 - **Pelo terminal:** em **Settings → About**, clique em **Install** ao lado de **t3 command**. Num terminal novo, dentro da pasta de um projeto, `t3 app` abre uma conversa nova para aquela pasta e adiciona o projeto se precisar (`t3 app ../outro-projeto` faz o mesmo para outra pasta). O app precisa estar aberto.
-- **Uso de dados:** de fábrica, o T3 Code envia estatísticas de uso para os criadores: modelo, duração, tokens e um identificador da conta embaralhado (hash). Não vão as mensagens, as respostas nem os seus arquivos. Para desligar, crie a variável de ambiente `T3CODE_TELEMETRY_ENABLED` com o valor `false` (Windows: variável de usuário; Linux: `export T3CODE_TELEMETRY_ENABLED=false` no `~/.bashrc`) e abra o app de novo.
+- **Uso de dados (desligado pelo setup):** de fábrica, o T3 Code envia estatísticas de uso para os criadores: modelo, duração, tokens e um identificador da conta embaralhado (hash), sem as mensagens, as respostas ou os seus arquivos. O setup desliga isso com a variável `T3CODE_TELEMETRY_ENABLED=false`. No Windows ela fica nas variáveis de ambiente do usuário; no Linux, no `~/.bashrc` (ou `~/.zshrc`). Para ligar de novo, troque o valor para `true` e abra o app de novo. O setup não mexe numa variável que já existe, então a sua escolha fica valendo.
 - **Espaço:** o pacote do Linux ocupa uns 500 MB instalado; no Windows, o instalador tem uns 290 MB.
 - **Atualizações:** o app se atualiza sozinho. No Linux com `.deb`, ele pede a sua senha a cada atualização.
 - **Celular:** há apps para iOS e Android que comandam o T3 Code do computador. O setup não configura isso.
@@ -541,7 +541,7 @@ rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
 sudo apt remove t3code                # T3 Code no Ubuntu/Debian
 rm ~/.local/bin/t3code ~/.local/share/applications/t3code.desktop   # T3 Code no Fedora/Alma/Rocky
 ```
-Os dados do T3 Code (projetos criados nele e conversas sem projeto) ficam em `~/.t3` (Windows: `%USERPROFILE%\.t3`). Apague essa pasta só se não quiser guardar nada dela.
+Os dados do T3 Code (projetos criados nele e conversas sem projeto) ficam em `~/.t3` (Windows: `%USERPROFILE%\.t3`). Apague essa pasta só se não quiser guardar nada dela. Depois, apague a variável `T3CODE_TELEMETRY_ENABLED`: no Windows, nas variáveis de ambiente do usuário; no Linux, as duas linhas marcadas com "dev-setup" no `~/.bashrc` (ou `~/.zshrc`).
 
 **Claude Code, skills e Python** (Windows e Linux)
 - Skills: apague em `~/.claude/skills/` só as pastas que têm o arquivo `.dev-setup` dentro.
@@ -560,7 +560,7 @@ Os dados do T3 Code (projetos criados nele e conversas sem projeto) ficam em `~/
 - `session.upload_progress.enabled = 0` é a mitigação que o PHP recomendou em 23/10/2026 para a CVE-2026-115560, que ainda não tem versão corrigida.
 - O MariaDB só aceita conexões do próprio computador (`127.0.0.1`).
 - O instalador oficial do Claude Code confere o SHA256 do programa antes de instalar.
-- O T3 Code vem da página oficial de releases do projeto: no Windows, o winget confere o SHA256; no Linux, o setup confere o SHA-512 publicado na mesma versão e recusa o arquivo se não bater.
+- O T3 Code vem da página oficial de releases do projeto: no Windows, o winget confere o SHA256; no Linux, o setup confere o SHA-512 publicado na mesma versão e recusa o arquivo se não bater. As estatísticas de uso que o app manda para os criadores ficam desligadas.
 - As skills são arquivos fixos (cópias de repositórios públicos e cinco escritas para o kit), sem nada baixado na hora. O que está na pasta `claude/` é exatamente o que vai para o seu computador.
 - O `.gitignore` deste repositório deixa fora do Git o cache do Python, o `.env` (mantendo o `.env.example`), chaves e certificados (`*.pem`, `*.key`, `id_rsa*`), arquivos de credencial de nuvem e dumps de banco.
 
