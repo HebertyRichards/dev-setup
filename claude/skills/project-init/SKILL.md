@@ -1,6 +1,6 @@
 ---
 name: project-init
-description: Sets up the agent and decision docs of a project in any language - AGENTS.md (real commands, rules not visible in the code, definition of done), a CLAUDE.md that imports it, CONTEXT.md for business rules and the domain glossary, and docs/adr/ for decisions with real trade-offs - and checks them for generic advice, rules without a reason, rules enforced only in the front-end and secrets. Use when the user starts a new site or system, accepts the offer to document a repo that has no AGENTS.md or CLAUDE.md, or asks to document business rules or architecture decisions. Not for a quick question or a single loose file.
+description: Sets up the agent and decision docs of a project in any language - AGENTS.md (real commands, rules not visible in the code, definition of done), a CLAUDE.md that imports it, CONTEXT.md for business rules and the domain glossary, and docs/adr/ for decisions with real trade-offs - and checks them for generic advice, rules without a reason, rules enforced only in the front-end and secrets. Use when the user starts a new site or system, accepts the offer to document a repo that has no AGENTS.md or CLAUDE.md, or asks to document business rules or architecture decisions, or to record one decision as an ADR. Not for a quick question or a single loose file.
 ---
 
 # Project init
@@ -14,9 +14,9 @@ Agents follow what is written down. Write only what they would get wrong without
 3. **Fill every TODO with the user, one question at a time,** with a recommended answer for each:
    - `AGENTS.md`: what the project is, what must never break, constraints only this project has (hosting limits, partner contracts, laws).
    - `CONTEXT.md`: each business rule with **Rule**, **Why** (law, contract, owner decision) and **Enforced in** (a server file or database constraint, never only the front-end); the terms of the business with the words to avoid.
-   - `docs/adr/`: decisions already made that meet the three criteria in ADR 0001 (hard to reverse, surprising, real trade-off) - usually hosting, database, authentication. New records copy [assets/adr.template.md](assets/adr.template.md).
+   - `docs/adr/`: decisions already made that meet the three criteria in ADR 0001 (hard to reverse, surprising, real trade-off) - usually hosting, database, authentication. Create each new record with `python scripts/project_docs.py adr <project> --title "<decision>"`: it takes the next number and fills [assets/adr.template.md](assets/adr.template.md).
 4. **Check:** `python scripts/project_docs.py check <project>` (`--json` for machine output). Fix every HIGH; remove MEDIUM generic lines instead of rewording them.
-5. **Keep it alive:** when a business rule changes, update `CONTEXT.md` in the same change; when a decision qualifies, add an ADR. `grill-with-docs` stress-tests a plan against these files.
+5. **Keep it alive:** when a business rule changes, update `CONTEXT.md` in the same change; when a decision qualifies, add an ADR with the `adr` command. `grill-with-docs` stress-tests a plan against these files.
 
 ## What goes where
 
@@ -45,4 +45,5 @@ python scripts/project_docs.py init  . --dry-run  # what would be created
 python scripts/project_docs.py init  .            # create only what is missing
 python scripts/project_docs.py check .            # generic advice, TODO, rules without why, ADRs without trade-offs
 python scripts/project_docs.py check --sample     # see it on built-in bad docs
+python scripts/project_docs.py adr . --title "MySQL on Hostinger"   # next ADR (0002-mysql-on-hostinger.md); --type business-rule|process
 ```

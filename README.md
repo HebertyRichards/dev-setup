@@ -33,7 +33,7 @@ Na prática, ele instala estas coisas e já deixa tudo configurado e conversando
 - **Node.js**, para sistemas e sites em JavaScript;
 - **pnpm**, que baixa as "peças" que os projetos usam;
 - **MariaDB**, o banco de dados onde o site guarda as informações;
-- **Claude Code**, o assistente que programa com você no terminal, já com **36 skills** e regras de segurança e design (veja a [seção 9](#9-claude-code-com-skills-prontas));
+- **Claude Code**, o assistente que programa com você no terminal, já com **37 skills** e regras de segurança e design (veja a [seção 9](#9-claude-code-com-skills-prontas));
 - **Python**, que roda as ferramentas dessas skills;
 - **T3 Code**, uma janela para conversar com o Claude Code sem depender do terminal, com os projetos e as conversas numa lista ao lado (veja a [seção 10](#10-t3-code-o-claude-numa-janela-com-projetos-e-conversas)).
 
@@ -56,7 +56,7 @@ Para atualizar depois, há um comando que baixa a versão nova e já aplica no c
 | **pnpm** | O "entregador de peças" do Node. Usamos ele **no lugar do npm** porque é mais rápido e gasta menos disco. | a mais nova (hoje 12.x) |
 | **MariaDB** | O banco de dados: um "arquivo gigante e organizado" onde o site guarda usuários, pedidos etc. É compatível com o MySQL da Hostinger. | a da distro / do winget |
 | **Claude Code** | O assistente de programação que roda no terminal: você pede em português e ele escreve, revisa e explica o código. | a mais nova |
-| **Skills do Claude** | "Manuais de especialista" que o Claude consulta sozinho quando o assunto aparece: segurança, banco de dados, design etc. | 36 skills (lista na seção 9) |
+| **Skills do Claude** | "Manuais de especialista" que o Claude consulta sozinho quando o assunto aparece: segurança, banco de dados, design etc. | 37 skills (lista na seção 9) |
 | **Python** | Roda as pequenas ferramentas que vêm junto com as skills. | 3.14 no Windows / o da distro no Linux |
 | **T3 Code** | Uma "janela de conversa" para o Claude Code, parecida com um app de mensagens: cada projeto tem as suas conversas, e você troca de uma para outra com um clique. Por baixo continua sendo o Claude Code, com as mesmas skills e regras. | a mais nova (hoje 0.1.x, versão inicial) |
 
@@ -316,7 +316,7 @@ Bom saber:
 
 ## 9. Claude Code com skills prontas
 
-**Em resumo:** depois do setup, em **qualquer** pasta de projeto em que você abrir o terminal e digitar `claude`, ele já sabe as regras de segurança, banco de dados e design, e tem 36 skills à mão. Você não precisa chamar nenhuma: o Claude consulta a skill certa quando o assunto aparece. Se quiser forçar, peça pelo nome, por exemplo *"use a skill ship-gate antes de publicar"*.
+**Em resumo:** depois do setup, em **qualquer** pasta de projeto em que você abrir o terminal e digitar `claude`, ele já sabe as regras de segurança, banco de dados e design, e tem 37 skills à mão. Você não precisa chamar nenhuma: o Claude consulta a skill certa quando o assunto aparece. Se quiser forçar, peça pelo nome, por exemplo *"use a skill ship-gate antes de publicar"*.
 
 As skills ficam na sua pasta de usuário (`~/.claude`), e não dentro de cada projeto. Por isso valem para todos os projetos, inclusive os que você ainda vai criar.
 
@@ -328,7 +328,7 @@ Instalar não quer dizer que todas rodam o tempo todo. Uma skill não é um prog
 
 Uma pergunta ou um ajuste pequeno de texto, cor ou CSS não abre skill nenhuma.
 
-**Quanto pesa:** a lista das 36 skills ocupa cerca de 4 mil tokens e as regras cerca de 2 mil. Juntas, são uns 18% do que o Claude já carrega ao abrir. Uma skill aberta acrescenta em média 2 mil tokens, e um arquivo de linguagem do code-reviewer, uns 1,3 mil (só o da linguagem do projeto, e só numa revisão). O que encarece de verdade é o número de passos, porque cada passo relê a conversa inteira. O `/simplify` e os verificadores somam muitos passos, e por isso só rodam no caso certo.
+**Quanto pesa:** a lista das 37 skills ocupa cerca de 4 mil tokens e as regras cerca de 2 mil. Juntas, são uns 18% do que o Claude já carrega ao abrir. Uma skill aberta acrescenta em média 2 mil tokens, e um arquivo de linguagem do code-reviewer, uns 1,3 mil (só o da linguagem do projeto, e só numa revisão). O que encarece de verdade é o número de passos, porque cada passo relê a conversa inteira. O `/simplify` e os verificadores somam muitos passos, e por isso só rodam no caso certo.
 
 ### As regras que valem sempre
 O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no começo de toda conversa. O texto completo está em [`claude/CLAUDE.md`](claude/CLAUDE.md). Resumindo:
@@ -348,12 +348,13 @@ O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no c
 - nada de query dentro de loop (N+1); a escolha entre subquery e JOIN se faz pelo `EXPLAIN`;
 - toda chamada a API externa tem tempo limite, novas tentativas e plano B;
 - mudanças pequenas, sem inventar funções, e código encurtado só quando fica mais claro;
+- mensagem de commit no padrão `tipo(área): resumo` (`feat`, `fix`, `docs`, `chore`...), e decisão difícil de desfazer registrada como ADR;
 - antes de publicar: revisão de segurança e a sua aprovação.
 
-### As 36 skills
+### As 37 skills
 | Para quê | Skills |
 |---|---|
-| Começar um projeto | `project-init` (cria e confere `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem), `grill-with-docs` (confronta um plano com as regras de negócio e as decisões registradas) |
+| Começar um projeto | `project-init` (cria e confere `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem, e cria cada ADR novo já numerado com o comando `adr`), `grill-with-docs` (confronta um plano com as regras de negócio e as decisões registradas) |
 | O Claude trabalhar com cuidado | `karpathy-coder` (muda só o que foi pedido), `strict-api` (não inventa funções), `minimalist` (reaproveita antes de criar), `zero-hallucination-coder` (roteiro para funcionalidades grandes) |
 | Entender o pedido | `grill-me` (pergunta até ficar claro), `fable-goal` (transforma uma explicação solta num pedido claro) |
 | Segurança | `php-hostinger-security` (PHP seguro na hospedagem compartilhada, com verificador que aponta IDOR, mass assignment, SSRF, open redirect, token previsível, CORS, falta de CSP e de no-store), `secrets-guard` (senhas e chaves fora do Git e do navegador, sem abrir o `.env`), `ship-gate` (checklist antes de publicar), `code-reviewer` (revisão, com regras para PHP), `senior-backend` (APIs, login e proteção; a seção 10 tem as mesmas regras do kit em Node), `security-pen-testing` (auditoria OWASP, com roteiros de teste para cross-tenant, account takeover, cache poisoning e clickjacking), `dependency-auditor` (bibliotecas com falhas, lendo `pnpm-lock.yaml` e `composer.lock`), `skill-security-auditor` (confere skills novas antes de instalar) |
@@ -361,6 +362,7 @@ O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no c
 | Visual | `impeccable` (desenha, critica e lapida interfaces sem cara de IA; `/impeccable audit` aponta os padrões genéricos), `mobile-first-design` (confere responsividade e "cara de template"), `ui-design-system` (cores, fontes e espaçamentos), `a11y-audit` (acessibilidade e contraste) |
 | Texto sem cara de IA | `unslop` (reescreve tirando os vícios de texto de IA), `unslop-review` (só aponta, sem mudar), `unslop-file` (revisa um arquivo inteiro, com verificador), `unslop-commit` (mensagens de commit), `unslop-reasoning` (explicações e relatórios), `unslop-help` (resumo dos comandos). As checagens automáticas foram feitas para inglês |
 | Vender para clientes | `client-site-demos` (demonstração do site do cliente a partir de um briefing, marcada como demo e fora do Google) |
+| Histórico e versões | `changelog-generator` (confere se os commits seguem o padrão `feat:`/`fix:`/`docs:`/`chore:`, monta o `CHANGELOG.md` e sugere o número da próxima versão) |
 | Revisão e entrega | `human-gate` (página para você aprovar), `red-green-proof` (prova que o bug foi corrigido), `code-tour` (explica o código), `full-page-screenshot` (print da página inteira), `session-handoff` (resumo para continuar em outra conversa), `write-a-skill` (cria skills e templates seus) |
 
 Cinco delas foram escritas para este kit (`php-hostinger-security`, `mobile-first-design`, `client-site-demos`, `project-init`, `secrets-guard`); as outras são cópias de repositórios públicos, sem os arquivos de teste. De onde vem cada uma e as licenças: [`claude/THIRD_PARTY.md`](claude/THIRD_PARTY.md).
@@ -375,7 +377,7 @@ Cinco delas foram escritas para este kit (`php-hostinger-security`, `mobile-firs
 
 ## 10. T3 Code: o Claude numa janela, com projetos e conversas
 
-**Em resumo:** o T3 Code é o Claude Code com cara de aplicativo de mensagens. Na lateral ficam as conversas, separadas por projeto; no meio, a conversa aberta. Você pede em português do mesmo jeito. Ele usa o mesmo login, as mesmas 36 skills e as mesmas regras, porque quem trabalha por baixo é o próprio Claude Code. É gratuito e de código aberto (licença MIT): você paga só o seu plano do Claude, e o uso conta no mesmo limite do terminal.
+**Em resumo:** o T3 Code é o Claude Code com cara de aplicativo de mensagens. Na lateral ficam as conversas, separadas por projeto; no meio, a conversa aberta. Você pede em português do mesmo jeito. Ele usa o mesmo login, as mesmas 37 skills e as mesmas regras, porque quem trabalha por baixo é o próprio Claude Code. É gratuito e de código aberto (licença MIT): você paga só o seu plano do Claude, e o uso conta no mesmo limite do terminal.
 
 > **Versão inicial.** Os criadores avisam que o projeto está "bem no começo" e que pode ter bugs. Se algo travar, o `claude` no terminal ([seção 9](#9-claude-code-com-skills-prontas)) continua funcionando, com os mesmos projetos.
 

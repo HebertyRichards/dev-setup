@@ -1,10 +1,10 @@
 ---
 status: proposed
-date: YYYY-MM-DD
-type: software | business-rule
+date: {{DATE}}
+type: {{TYPE}}
 ---
 
-# N. The decision in one line
+# {{NUMBER}}. {{TITLE}}
 
 ## Context
 

@@ -10,7 +10,7 @@ Ambiente: sites e sistemas em PHP 8.4 ou Node 24, com MariaDB/MySQL, publicados 
 
 ## Projeto novo
 - Quando a pessoa pedir para começar um site ou sistema, ofereça a skill project-init: `AGENTS.md` com os comandos reais e as regras, `CONTEXT.md` com as regras de negócio e `docs/adr/` com as decisões difíceis de desfazer e seus trade-offs. Para uma pergunta ou um arquivo avulso, não ofereça.
-- Se o projeto tem `CONTEXT.md`, regra de negócio nova ou alterada vai para ele na mesma mudança. Preferência de estilo não vira regra nem ADR.
+- Se o projeto tem `CONTEXT.md`, regra de negócio nova ou alterada vai para ele na mesma mudança. Decisão difícil de desfazer, com alternativas reais, vira ADR com `project_docs.py adr` da project-init. Preferência de estilo não vira regra nem ADR.
 
 ## Segurança do backend
 - Código que mexe em login, senha, sessão, formulário que grava dados, SQL com dado do usuário, upload, pagamento, permissão, várias empresas, redirecionamento ou busca de URL: em PHP, siga a skill php-hostinger-security e rode o scanner dela; em Node, siga a seção 10 de `references/backend_security_practices.md` da skill senior-backend e rode `vulnerability_scanner.py --source .` da skill security-pen-testing. Nos outros casos, as regras abaixo bastam.
@@ -63,6 +63,7 @@ Ambiente: sites e sistemas em PHP 8.4 ou Node 24, com MariaDB/MySQL, publicados 
 - Mude só o que foi pedido, com o menor diff possível (karpathy-coder). Não invente funções, métodos nem bibliotecas (strict-api).
 - Antes de escrever código novo, tente reaproveitar o que existe ou usar recurso nativo (minimalist). Em mudança grande (vários arquivos ou mais de ~150 linhas), ofereça o `/simplify` no final; não rode sem a pessoa aceitar.
 - Encurte código só quando ficar mais claro de ler, e prove que o comportamento não mudou (red-green-proof).
+- Mensagem de commit no padrão Conventional Commits: `tipo(área): resumo` em linguagem simples, com tipo `feat`, `fix`, `docs`, `refactor`, `test` ou `chore` (ex.: `fix(login): erro genérico no login`). Changelog e número de versão só quando pedirem, com a skill changelog-generator.
 
 ## Antes de publicar
 - Quando a pessoa disser que vai publicar ou pedir o deploy, rode as skills secrets-guard, ship-gate e code-reviewer, além de `pnpm audit --prod` e `composer audit`. Explique os achados em linguagem simples e peça a aprovação de quem pediu (human-gate).

@@ -7,6 +7,8 @@ Stdlib only. Never opens .env files (it only notes whether .env.example exists).
   python project_docs.py init  <project> [--dry-run] # create only the missing files, never overwrite
   python project_docs.py check <project> [--json]    # lint the docs
   python project_docs.py check --sample              # check a built-in set of bad docs
+  python project_docs.py adr   <project> --title "MySQL on Hostinger" [--type software|business-rule|process] [--dry-run]
+                                                     # next numbered ADR from the template, never overwrites
 
 check looks for: missing AGENTS.md or CLAUDE.md import, generic advice ("clean code", "prefer X
 over Y" with no reason), TODO left, business rules without a reason or enforced only in the
@@ -21,6 +23,7 @@ import os
 import re
 import sys
 import tempfile
+import unicodedata
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(errors="replace")
@@ -219,6 +222,44 @@ def init(root, dry_run):
     return 0
 
 
+def slugify(title, limit=50):
+    """'Login só com e-mail' -> 'login-so-com-e-mail' (ASCII, cut at a word, at most `limit` chars)."""
+    plain = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+    slug = ""
+    for word in re.findall(r"[a-z0-9]+", plain.lower()):
+        longer = slug + "-" + word if slug else word
+        if len(longer) > limit and slug:
+            break
+        slug = longer
+    return slug[:limit]
+
+
+def new_adr(root, title, kind, dry_run):
+    title = " ".join((title or "").split())
+    slug = slugify(title)
+    if not slug:
+        print('error: give the decision with --title, e.g. --title "MySQL on Hostinger"', file=sys.stderr)
+        return 2
+    adr_dir = os.path.join(root, "docs", "adr")
+    if not os.path.isdir(adr_dir):
+        print("error: no docs/adr/ yet. Run first: project_docs.py init " + root, file=sys.stderr)
+        return 2
+    numbers = [int(m.group(1)) for m in (re.match(r"(\d{4})-", n) for n in os.listdir(adr_dir)) if m]
+    number = max(numbers, default=0) + 1
+    name = "%04d-%s.md" % (number, slug)
+    if dry_run:
+        print("would create: docs/adr/" + name)
+        return 0
+    text = template("adr.template.md", {"NUMBER": str(number), "TITLE": title, "TYPE": kind,
+                                        "DATE": datetime.date.today().isoformat()})
+    with open(os.path.join(adr_dir, name), "x", encoding="utf-8", newline="\n") as fh:   # "x": never overwrite
+        fh.write(text)
+    print("created: docs/adr/" + name)
+    print("Next: confirm it meets the three criteria in ADR 0001, fill Context, Decision, Alternatives and "
+          "Trade-offs with the user (one question at a time), then run: project_docs.py check " + root)
+    return 0
+
+
 # ---------------------------------------------------------------- check
 
 RULES = {
@@ -406,9 +447,12 @@ SAMPLE = {
 
 def main():
     ap = argparse.ArgumentParser(description="Set up and check AGENTS.md, CLAUDE.md, CONTEXT.md and docs/adr/.")
-    ap.add_argument("command", nargs="?", choices=("scan", "init", "check"))
+    ap.add_argument("command", nargs="?", choices=("scan", "init", "check", "adr"))
     ap.add_argument("path", nargs="?", default=".", help="project folder (default: current folder)")
-    ap.add_argument("--dry-run", action="store_true", help="init: show what would be created")
+    ap.add_argument("--dry-run", action="store_true", help="init and adr: show what would be created")
+    ap.add_argument("--title", help="adr: the decision in one line")
+    ap.add_argument("--type", default="software", choices=("software", "business-rule", "process"),
+                    help="adr: kind of decision (default: software)")
     ap.add_argument("--json", action="store_true", help="JSON output (scan and check)")
     ap.add_argument("--sample", action="store_true", help="check a built-in set of bad docs")
     args = ap.parse_args()
@@ -422,8 +466,10 @@ def main():
         return 0
     if not args.command or not os.path.isdir(args.path):
         ap.print_usage(sys.stderr)
-        print("error: give scan, init or check and an existing project folder, or --sample", file=sys.stderr)
+        print("error: give scan, init, check or adr and an existing project folder, or --sample", file=sys.stderr)
         return 2
+    if args.command == "adr":
+        return new_adr(args.path, args.title, args.type, args.dry_run)
     if args.command == "scan":
         facts = scan(args.path)
         if args.json:

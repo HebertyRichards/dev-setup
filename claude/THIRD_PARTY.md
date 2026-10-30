@@ -31,6 +31,7 @@ Commit `5434623a`. Licença em [`licenses/claude-skills-MIT.txt`](licenses/claud
 | full-page-screenshot | `engineering/skills/full-page-screenshot` | |
 | session-handoff | `productivity/handoff/skills/session-handoff` | inspirada em Matt Pocock |
 | fable-goal | `productivity/fable-goal/skills/fable-goal` | de duncan-buildroom/freeskills ("Free to use and modify") |
+| changelog-generator | `engineering/skills/changelog-generator` | |
 
 ### Alterações feitas nas cópias
 
@@ -38,6 +39,7 @@ Commit `5434623a`. Licença em [`licenses/claude-skills-MIT.txt`](licenses/claud
 - **grill-with-docs:** a seção "Companion" do `SKILL.md` citava um agente e um comando que só existem no plugin original; foi trocada por uma nota sobre a project-init.
 - **dependency-auditor:** o `dep_scanner.py` ganhou leitura de `pnpm-lock.yaml`, `composer.json` e `composer.lock`. Ele também passou a ignorar `node_modules/`, `vendor/` e `.git/` e a recomendar o comando de auditoria ao vivo de cada lockfile (`pnpm audit --prod`, `composer audit`...). Corrigido um bug do original: cada CVE era contada duas vezes quando o nome do pacote já estava em minúsculas. O `SKILL.md` ganhou a tabela de auditorias ao vivo, a checagem de supply chain antes de adicionar pacote e uma descrição honesta da lista de CVEs embutida.
 - **security-pen-testing:** o `SKILL.md` ganhou cross-tenant, parameter tampering, account takeover, open redirect, open proxy, cache poisoning/deception, clickjacking/CSP e fail open, e passou a usar `pnpm audit`/`composer audit`. O `references/attack_patterns.md` ganhou as seções com os roteiros desses testes.
+- **changelog-generator:** a descrição ganhou "Not for writing a single commit message (unslop-commit does that)", para não abrir a skill a cada commit. O `references/hotfix-procedures.md` troca `npm test`/`npm audit` por `pnpm test`/`pnpm audit --prod`. O `assets/sample_git_log.txt` ficou, porque o `SKILL.md` o usa como exemplo do formato de entrada do `version_bumper.py`.
 - **senior-backend:** o `references/backend_security_practices.md` ganhou a seção 10 (regras do dev-setup em Node: dono e tenant, mass assignment, reset de senha, fail closed, redirect, SSRF, headers/CORS/cache, pnpm) e itens no checklist final; a tabela de referências do `SKILL.md` aponta para ela.
 
 ## pbakaus/impeccable (Apache-2.0)
@@ -69,5 +71,5 @@ Sem código de terceiros. Os scripts usam só a biblioteca padrão do Python (a 
 | php-hostinger-security | receitas de PHP seguro para hospedagem compartilhada + scanner (SQL injection, XSS, CSRF, segredos, N+1) |
 | mobile-first-design | regras mobile first e contra a "cara de IA" + verificador de HTML/CSS |
 | client-site-demos | demonstração do site do cliente a partir de um briefing + verificador da demo |
-| project-init | cria e confere `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem |
+| project-init | cria e confere `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem; `project_docs.py adr` cria o próximo ADR numerado |
 | secrets-guard | confere com o git se credenciais estão fora do repositório, sem abrir o `.env` |
