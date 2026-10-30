@@ -1,6 +1,6 @@
 # Origem e licenças das skills
 
-As pastas em `skills/` vêm de dois repositórios ou foram escritas para este kit. Para atualizar as copiadas, copie de novo as mesmas pastas, troque o commit abaixo e reaplique as alterações listadas.
+As pastas em `skills/` vêm de três repositórios ou foram escritas para este kit. Para atualizar as copiadas, copie de novo as mesmas pastas, troque o commit abaixo e reaplique as alterações listadas.
 
 ## alirezarezvani/claude-skills (MIT)
 Commit `5434623a`. Licença em [`licenses/claude-skills-MIT.txt`](licenses/claude-skills-MIT.txt) (© 2025 Alireza Rezvani).
@@ -40,12 +40,25 @@ Commit `5434623a`. Licença em [`licenses/claude-skills-MIT.txt`](licenses/claud
 - **security-pen-testing:** o `SKILL.md` ganhou cross-tenant, parameter tampering, account takeover, open redirect, open proxy, cache poisoning/deception, clickjacking/CSP e fail open, e passou a usar `pnpm audit`/`composer audit`. O `references/attack_patterns.md` ganhou as seções com os roteiros desses testes.
 - **senior-backend:** o `references/backend_security_practices.md` ganhou a seção 10 (regras do dev-setup em Node: dono e tenant, mass assignment, reset de senha, fail closed, redirect, SSRF, headers/CORS/cache, pnpm) e itens no checklist final; a tabela de referências do `SKILL.md` aponta para ela.
 
-## anthropics/skills (Apache-2.0)
-Commit `dbd4588`.
+## pbakaus/impeccable (Apache-2.0)
+Commit `02523aec`. Licença em [`licenses/impeccable-Apache-2.0.txt`](licenses/impeccable-Apache-2.0.txt) e avisos de terceiros em [`licenses/impeccable-NOTICE.md`](licenses/impeccable-NOTICE.md) (as referências de iOS e Android derivam de ehmo/platform-design-skills, MIT). © Paul Bakaus.
 
-| Skill | Pasta de origem | Licença |
-|---|---|---|
-| frontend-design | `skills/frontend-design` | `skills/frontend-design/LICENSE.txt` |
+| Skill | Pasta de origem |
+|---|---|
+| impeccable | `.claude/skills/impeccable` |
+
+Copiada sem alterações. Substitui a `frontend-design` (anthropics/skills), que saiu do kit por cobrir o mesmo assunto. Os scripts dela baixam o "engine" do detector para `~/.impeccable` só quando um comando precisa dele, e só aceitam o binário listado em `scripts/engine-checksums.txt` (SHA256). Os alertas CRITICAL do skill-security-auditor nela são falsos positivos: `RegExp.exec()` do JavaScript confundido com execução de código.
+
+## MohamedAbdallah-14/unslop (MIT)
+Commit `3ea65dbe`. Licença em [`licenses/unslop-MIT.txt`](licenses/unslop-MIT.txt).
+
+| Skill | Pasta de origem |
+|---|---|
+| unslop, unslop-review, unslop-commit, unslop-reasoning, unslop-help, unslop-file | `plugins/unslop/skills/<nome>` |
+
+### Alterações feitas nas cópias
+- **Só as skills:** ficaram de fora os manifestos do plugin, os hooks (`SessionStart`/`UserPromptSubmit`), o pacote Python completo, os benchmarks e os testes do repositório.
+- Os scripts da `unslop-file` rodam só com a biblioteca padrão no modo `--deterministic`. O modo de reescrita usa `ANTHROPIC_API_KEY` (SDK oficial) ou o próprio `claude --print`, e os detectores opcionais (`torch`, `transformers`) só são importados se instalados à parte; nada é instalado sozinho. Os alertas do skill-security-auditor (leitura da chave e mensagens "pip install") foram conferidos e são esse uso.
 
 ## Escritas para este kit
 

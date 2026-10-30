@@ -6,6 +6,7 @@
 #   - MariaDB (compativel com o MySQL da Hostinger), so escutando em 127.0.0.1
 #   - Python (para os scripts das skills) e Claude Code
 #   - Skills e regras do Claude em ~/.claude: valem em qualquer projeto em que voce rodar "claude"
+#   - T3 Code: janela para conversar com o Claude Code (opcional; se falhar, so avisa)
 #
 # Distros: Ubuntu 22.04/24.04, Debian 11/12/13 (apt) e Fedora, RHEL/AlmaLinux/Rocky 8-10 (dnf).
 #
@@ -15,6 +16,7 @@
 #   PHP_BRANCH=8.5 bash setup-linux.sh  # outro ramo do PHP (8.2, 8.3, 8.4 ou 8.5)
 #   NODE_DEFAULT=26 bash setup-linux.sh # outra versao padrao do Node
 #   CLAUDE_HOME=/outra/pasta bash setup-linux.sh  # onde vao as skills (padrao: ~/.claude)
+#   SKIP_T3CODE=1 bash setup-linux.sh   # nao instala o T3 Code
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -448,6 +450,70 @@ install_claude() {
     die "falha ao instalar Claude Code/skills"
 }
 
+# --- T3 Code (janela para o Claude Code) ---------------------------------------
+# App oficial (github.com/pingdotgg/t3code, MIT); usa o login, as skills e o CLAUDE.md do Claude Code.
+# Ubuntu/Debian: pacote .deb. Fedora/RHEL: AppImage em ~/.local/bin/t3code, do usuario, para o
+# app conseguir se atualizar sozinho. O SHA-512 vem do latest-linux*.yml da mesma versao (o
+# arquivo que o atualizador do app usa). Peca opcional: qualquer falha so avisa.
+T3_RELEASES="https://github.com/pingdotgg/t3code/releases"
+
+sha512_b64() {
+  python3 -I -c 'import base64, hashlib, sys
+h = hashlib.sha512()
+with open(sys.argv[1], "rb") as f:
+    for b in iter(lambda: f.read(1 << 20), b""):
+        h.update(b)
+print(base64.b64encode(h.digest()).decode())' "$1"
+}
+
+install_t3code() {
+  if [ "${SKIP_T3CODE:-0}" = 1 ]; then echo "pulado (SKIP_T3CODE=1)"; return 0; fi
+  local arch suffix yml manifest ver file sha tmp
+  case "$(uname -m)" in
+    x86_64) arch=x64 ;;
+    aarch64 | arm64) arch=arm64 ;;
+    *) warn "o T3 Code nao tem versao para $(uname -m): pulado"; return 0 ;;
+  esac
+  if [ "$PM" = apt ]; then
+    if pkg_installed t3code; then echo "T3 Code ja instalado: nada a fazer (ele se atualiza sozinho)"; return 0; fi
+    if [ "$arch" = x64 ]; then suffix="-amd64.deb"; else suffix="-arm64.deb"; fi
+  else
+    if [ -x "$TARGET_HOME/.local/bin/t3code" ]; then echo "T3 Code ja instalado: nada a fazer (ele se atualiza sozinho)"; return 0; fi
+    if [ "$arch" = x64 ]; then suffix="-x86_64.AppImage"; else suffix="-arm64.AppImage"; fi
+    install_missing fuse-libs || { warn "faltou a fuse-libs (o AppImage precisa dela): T3 Code pulado"; return 0; }
+  fi
+  if [ "$arch" = x64 ]; then yml="latest-linux.yml"; else yml="latest-linux-arm64.yml"; fi
+  manifest="$(curl -fsSL "$T3_RELEASES/latest/download/$yml")" || { warn "nao consegui baixar o $yml do T3 Code: pulado"; return 0; }
+  ver="$(printf '%s\n' "$manifest" | awk '$1 == "version:" {print $2; exit}')"
+  file="$(printf '%s\n' "$manifest" | awk -v s="$suffix" '$1 == "-" && $2 == "url:" && substr($3, length($3) - length(s) + 1) == s {print $3; exit}')"
+  sha="$(printf '%s\n' "$manifest" | awk -v f="$file" '$2 == "url:" {cur = $3} $1 == "sha512:" && cur == f {print $2; exit}')"
+  if [ -z "$ver" ] || [ -z "$file" ] || [ -z "$sha" ]; then warn "nao entendi o $yml do T3 Code: pulado"; return 0; fi
+
+  tmp="$(mktemp -d)"; chmod 755 "$tmp"   # o apt e o usuario alvo precisam ler o arquivo
+  if ! curl -fsSL -o "$tmp/$file" "$T3_RELEASES/download/v$ver/$file"; then
+    rm -rf "$tmp"; warn "falha ao baixar $file: T3 Code pulado"; return 0
+  fi
+  if [ "$(sha512_b64 "$tmp/$file")" != "$sha" ]; then
+    rm -rf "$tmp"; warn "SHA-512 do $file NAO confere (arquivo corrompido ou adulterado): T3 Code nao instalado"; return 0
+  fi
+  chmod 644 "$tmp/$file"
+  if [ "$PM" = apt ]; then
+    apt_get update && apt_get install -y "$tmp/$file" || warn "o apt nao instalou o T3 Code $ver"
+  else
+    as_user 'set -e
+      install -D -m 755 "$1" "$HOME/.local/bin/t3code"
+      mkdir -p "$HOME/.local/share/applications"
+      printf "%s\n" "[Desktop Entry]" "Type=Application" "Name=T3 Code" \
+        "Comment=Conversas com o Claude Code" "Exec=$HOME/.local/bin/t3code %U" \
+        "Terminal=false" "Categories=Development;" > "$HOME/.local/share/applications/t3code.desktop"' \
+      "$tmp/$file" || warn "nao consegui copiar o T3 Code para ~/.local/bin"
+  fi
+  rm -rf "$tmp"
+  if command -v t3code >/dev/null 2>&1 || [ -x "$TARGET_HOME/.local/bin/t3code" ]; then
+    echo "T3 Code $ver instalado"
+  fi
+}
+
 # --- main ---------------------------------------------------------------------
 log "Distro: ${PRETTY_NAME:-?} | gerenciador: $PM | Node vai para o usuario: $TARGET_USER"
 
@@ -477,6 +543,9 @@ log "Claude Code + skills (para o usuario $TARGET_USER)"
 python_check
 install_claude
 
+log "T3 Code (janela para conversar com o Claude Code)"
+install_t3code
+
 log "Pronto"
 cat <<EOF
   PHP:      $(php -r 'echo PHP_VERSION;')   (servidor local: php -S localhost:8000)
@@ -492,3 +561,9 @@ cat <<EOF
   Claude:   abra um terminal novo na pasta de qualquer projeto e digite: claude
             as skills (~/.claude/skills) e as regras (~/.claude/CLAUDE.md) ja vem carregadas
 EOF
+if command -v t3code >/dev/null 2>&1 || [ -x "$TARGET_HOME/.local/bin/t3code" ]; then
+  cat <<EOF
+  T3 Code:  procure "T3 Code" no menu de aplicativos (ou rode: t3code). Antes, faca login
+            no Claude num terminal: claude auth login
+EOF
+fi

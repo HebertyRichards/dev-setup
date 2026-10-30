@@ -1,6 +1,6 @@
 @echo off
 rem Ambiente de desenvolvimento no Windows: PHP corrigido + Composer, Node 22/24/26 (nvm) + pnpm, MariaDB,
-rem Python e Claude Code com as skills e regras do dev-setup.
+rem Python, Claude Code com as skills e regras do dev-setup, e T3 Code (pule com -SkipT3Code).
 rem Uso: duplo clique, ou  setup-windows.bat -PhpBranch 8.5 -NodeDefault 26
 setlocal
 

@@ -1,6 +1,6 @@
 # dev-setup
 
-> **Em resumo:** este projeto prepara o seu computador para rodar sites e sistemas do jeito que eles rodam na Hostinger, e deixa o Claude Code pronto com skills de segurança, banco de dados e design. Você roda **um arquivo**, ele instala tudo sozinho e, no final, mostra o que foi feito. Não precisa ser programador para usar.
+> **Em resumo:** este projeto prepara o seu computador para rodar sites e sistemas do jeito que eles rodam na Hostinger, e deixa o Claude Code pronto com skills de segurança, banco de dados e design, mais o T3 Code, uma janela para conversar com ele. Você roda **um arquivo**, ele instala tudo sozinho e, no final, mostra o que foi feito. Não precisa ser programador para usar.
 
 ---
 
@@ -14,11 +14,11 @@
 7. [Passo 3: conferir se deu certo](#7-passo-3-conferir-se-deu-certo)
 8. [Usando no dia a dia](#8-usando-no-dia-a-dia)
 9. [Claude Code com skills prontas](#9-claude-code-com-skills-prontas)
-10. [Ligando com a Hostinger](#10-ligando-com-a-hostinger)
-11. [Deu problema? Peça ajuda ao Claude](#11-deu-problema-peça-ajuda-ao-claude)
-12. [Desinstalar](#12-desinstalar)
-13. [Segurança](#13-segurança)
-14. [Status dos testes](#14-status-dos-testes)
+10. [T3 Code: o Claude numa janela, com projetos e conversas](#10-t3-code-o-claude-numa-janela-com-projetos-e-conversas)
+11. [Ligando com a Hostinger](#11-ligando-com-a-hostinger)
+12. [Deu problema? Peça ajuda ao Claude](#12-deu-problema-peça-ajuda-ao-claude)
+13. [Desinstalar](#13-desinstalar)
+14. [Segurança](#14-segurança)
 15. [Dicionário rápido](#15-dicionário-rápido)
 
 ---
@@ -33,12 +33,15 @@ Na prática, ele instala estas coisas e já deixa tudo configurado e conversando
 - **Node.js**, para sistemas e sites em JavaScript;
 - **pnpm**, que baixa as "peças" que os projetos usam;
 - **MariaDB**, o banco de dados onde o site guarda as informações;
-- **Claude Code**, o assistente que programa com você no terminal, já com **30 skills** e regras de segurança e design (veja a [seção 9](#9-claude-code-com-skills-prontas));
-- **Python**, que roda as ferramentas dessas skills.
+- **Claude Code**, o assistente que programa com você no terminal, já com **36 skills** e regras de segurança e design (veja a [seção 9](#9-claude-code-com-skills-prontas));
+- **Python**, que roda as ferramentas dessas skills;
+- **T3 Code**, uma janela para conversar com o Claude Code sem depender do terminal, com os projetos e as conversas numa lista ao lado (veja a [seção 10](#10-t3-code-o-claude-numa-janela-com-projetos-e-conversas)).
 
 Existem duas versões do instalador, uma para cada sistema:
 - **Windows**: o arquivo `setup-windows.bat` (é só dar dois cliques);
 - **Linux**: o arquivo `setup-linux.sh` (roda com um comando no terminal).
+
+Para atualizar depois, há um comando que baixa a versão nova e já aplica no computador: `update-windows.bat` ou `update-linux.sh` ([seção 8](#atualizar-o-dev-setup-um-comando)).
 
 ---
 
@@ -53,8 +56,9 @@ Existem duas versões do instalador, uma para cada sistema:
 | **pnpm** | O "entregador de peças" do Node. Usamos ele **no lugar do npm** porque é mais rápido e gasta menos disco. | a mais nova (hoje 12.x) |
 | **MariaDB** | O banco de dados: um "arquivo gigante e organizado" onde o site guarda usuários, pedidos etc. É compatível com o MySQL da Hostinger. | a da distro / do winget |
 | **Claude Code** | O assistente de programação que roda no terminal: você pede em português e ele escreve, revisa e explica o código. | a mais nova |
-| **Skills do Claude** | "Manuais de especialista" que o Claude consulta sozinho quando o assunto aparece: segurança, banco de dados, design etc. | 30 skills (lista na seção 9) |
+| **Skills do Claude** | "Manuais de especialista" que o Claude consulta sozinho quando o assunto aparece: segurança, banco de dados, design etc. | 36 skills (lista na seção 9) |
 | **Python** | Roda as pequenas ferramentas que vêm junto com as skills. | 3.14 no Windows / o da distro no Linux |
+| **T3 Code** | Uma "janela de conversa" para o Claude Code, parecida com um app de mensagens: cada projeto tem as suas conversas, e você troca de uma para outra com um clique. Por baixo continua sendo o Claude Code, com as mesmas skills e regras. | a mais nova (hoje 0.1.x, versão inicial) |
 
 Por que a 24 é o padrão: ela é a versão mais nova que a Hostinger aceita hoje para apps Node. A 26 fica instalada para você testar o futuro.
 
@@ -93,6 +97,7 @@ O setup **confere antes de instalar**. Se a peça já existe numa versão aceita
 | Python | 3.10 ou mais novo | Windows: instala o 3.14; Linux: avisa |
 | Claude Code | o comando `claude` existe | instala |
 | Skills e regras | são iguais às do kit | copia só as que mudaram; o `CLAUDE.md` só é gravado se o bloco mudou |
+| T3 Code | já está instalado (ele se atualiza sozinho) | instala; se der erro, só avisa e o resto do setup continua |
 
 ---
 
@@ -100,9 +105,11 @@ O setup **confere antes de instalar**. Se a peça já existe numa versão aceita
 
 **Em resumo:** "clonar" é baixar uma cópia do projeto que está no GitHub para o seu computador. Há dois jeitos: com o Git (recomendado, porque fica fácil atualizar depois) ou baixando um ZIP.
 
+> **Já tem a pasta `dev-setup` no computador?** Então esta parte já está feita: pule direto para o Passo 2, no [Windows](#5-passo-2-rodar-no-windows) ou no [Linux](#6-passo-2-rodar-no-linux). Para atualizar uma pasta que já tem, use o [comando de atualizar](#atualizar-o-dev-setup-um-comando).
+
 ### Jeito A: com Git (recomendado)
 
-1. **Instale o Git**, se ainda não tiver:
+1. **Instale o Git**, se ainda não tiver. Para saber, digite `git --version` no terminal: se aparecer um número, você já tem e pode ir para o item 2.
    - Windows: abra o "Prompt de Comando" e rode `winget install --id Git.Git -e`. Depois feche e abra o terminal de novo.
    - Linux: `sudo apt install git` (Ubuntu/Debian) ou `sudo dnf install git` (Fedora/Alma/Rocky).
 2. **Escolha uma pasta** onde o projeto vai ficar (por exemplo, `Documentos`) e abra um terminal nela.
@@ -114,7 +121,7 @@ O setup **confere antes de instalar**. Se a peça já existe numa versão aceita
    ```
    Troque `<URL-DO-REPOSITORIO>` pelo endereço que aparece no botão verde **Code** do GitHub.
 
-Para pegar atualizações no futuro, entre na pasta e rode `git pull`.
+Para pegar atualizações no futuro, use o [comando de atualizar](#atualizar-o-dev-setup-um-comando): ele faz o `git pull` e já aplica a novidade no computador.
 
 ### Jeito B: baixar o ZIP (sem Git)
 
@@ -137,7 +144,7 @@ Para pegar atualizações no futuro, entre na pasta e rode `git pull`.
 4. No final aparece **"==> Pronto"** com um resumo. Aperte qualquer tecla para fechar.
 5. **Abra um terminal novo** antes de usar. O terminal que já estava aberto não "enxerga" o que foi instalado.
 
-Se aparecer **ERRO** em vermelho, veja a [seção 11](#11-deu-problema-peça-ajuda-ao-claude).
+Se aparecer **ERRO** em vermelho, veja a [seção 12](#12-deu-problema-peça-ajuda-ao-claude).
 
 <details>
 <summary>Detalhes técnicos: o que o script faz no Windows</summary>
@@ -152,6 +159,7 @@ Se aparecer **ERRO** em vermelho, veja a [seção 11](#11-deu-problema-peça-aju
 8. **Python**: se não houver um `python.exe` de verdade (o de `WindowsApps` é só o atalho da Store), instala o `Python.Python.3.14` pelo winget, com o Python no PATH.
 9. **Claude Code**: se o comando `claude` não existir, baixa o instalador oficial (`claude.ai/install.ps1`), que confere o SHA256 do programa e instala em `%USERPROFILE%\.local\bin`. Avisa se faltar o Git.
 10. **Skills e regras**: copia `claude\skills\*` para `%USERPROFILE%\.claude\skills\` e grava o bloco de `claude\CLAUDE.md` no `%USERPROFILE%\.claude\CLAUDE.md`. Detalhes na [seção 9](#9-claude-code-com-skills-prontas).
+11. **T3 Code**: instala o `T3Tools.T3Code` pelo winget, que confere o SHA256 do instalador. É a última etapa: se falhar, aparece um AVISO e o resto continua instalado. Depois, o próprio app se atualiza.
 
 **Onde as coisas ficam**
 
@@ -164,6 +172,7 @@ Se aparecer **ERRO** em vermelho, veja a [seção 11](#11-deu-problema-peça-aju
 | MariaDB | `C:\Program Files\MariaDB 13.0\` (config em `data\my.ini`) |
 | Claude Code | `%USERPROFILE%\.local\bin\claude.exe` |
 | Skills e regras do Claude | `%USERPROFILE%\.claude\skills\` e `%USERPROFILE%\.claude\CLAUDE.md` |
+| Dados do T3 Code (projetos criados nele, conversas sem projeto) | `%USERPROFILE%\.t3\` |
 
 **Opções** (rodando pelo terminal: `setup-windows.bat -PhpBranch 8.5`)
 
@@ -175,6 +184,7 @@ Se aparecer **ERRO** em vermelho, veja a [seção 11](#11-deu-problema-peça-aju
 | `-PhpRoot` | `C:\php` | Pasta base do PHP |
 | `-ClaudeHome` | `%USERPROFILE%\.claude` | Onde ficam as skills e o `CLAUDE.md`. Use se a conta de administrador for outra pessoa e as skills precisarem ir para o seu usuário |
 | `-RemoveMsiNode` | desligado | Remove o Node antigo sem perguntar |
+| `-SkipT3Code` | desligado | Não instala o T3 Code |
 
 Para rodar sem nenhuma pergunta (automação), use um PowerShell como admin:
 ```powershell
@@ -223,6 +233,7 @@ Por que não usar o PHP da distro: as distros aplicam a correção sem mudar o n
 6. **pnpm**: usa o instalador oficial `get.pnpm.io`, que confere a assinatura e roda `pnpm setup`. Esse comando grava o `PNPM_HOME` no `.bashrc`/`.zshrc`.
 7. **Python**: o pacote `python3` entra junto com as ferramentas básicas (curl, git etc.).
 8. **Claude Code e skills**: rodam no seu usuário, não no root. Se o `claude` não existir, usa o instalador oficial (`claude.ai/install.sh`), que confere o SHA256 e instala em `~/.local/bin`. Depois copia as skills para `~/.claude/skills/` e grava o bloco de regras no `~/.claude/CLAUDE.md` ([seção 9](#9-claude-code-com-skills-prontas)).
+9. **T3 Code**: lê a versão mais nova no `latest-linux.yml` da página oficial de releases, baixa o app e confere o SHA-512 dele antes de instalar. No Ubuntu/Debian, instala o pacote `.deb` (comando `t3code`). No Fedora/Alma/Rocky, instala o AppImage em `~/.local/bin/t3code`, com atalho no menu e a `fuse-libs`, de que ele precisa. Se algo falhar, só avisa.
 
 **Opções** (variáveis antes do comando)
 ```bash
@@ -230,6 +241,7 @@ PHP_BRANCH=8.5 bash setup-linux.sh       # outro ramo do PHP
 NODE_DEFAULT=26 bash setup-linux.sh      # outra versão padrão do Node
 NODE_MAJORS="22 24" bash setup-linux.sh  # instalar só algumas versões
 CLAUDE_HOME=/outra/pasta bash setup-linux.sh  # onde vão as skills (padrão: ~/.claude)
+SKIP_T3CODE=1 bash setup-linux.sh        # não instala o T3 Code
 ```
 </details>
 
@@ -255,6 +267,8 @@ Para o banco de dados:
 
 Se abrir um prompt `MariaDB [(none)]>`, está funcionando. Digite `exit` para sair.
 
+Para o T3 Code: procure **T3 Code** no menu Iniciar (Windows) ou no menu de aplicativos (Linux). Se a janela abrir, está instalado. Como usar está na [seção 10](#10-t3-code-o-claude-numa-janela-com-projetos-e-conversas).
+
 ---
 
 ## 8. Usando no dia a dia
@@ -274,11 +288,35 @@ composer install         # baixa as peças de um projeto PHP
 php -S localhost:8000    # sobe um site PHP local em http://localhost:8000
 ```
 
+### Atualizar o dev-setup (um comando)
+Quando sair uma versão nova deste projeto (skills, regras, versões mínimas ou uma peça nova), um comando baixa a novidade e já aplica no computador:
+- **Windows:** dois cliques em `update-windows.bat`. Ele mostra o que mudou e abre o setup numa janela de administrador (clique **Sim**). No fim, aperte uma tecla em cada janela para fechar.
+- **Linux:** na pasta `dev-setup`, rode `bash update-linux.sh`.
+
+O que ele faz:
+1. **Baixa a versão nova** com `git pull` e lista o que mudou. Se já estava em dia, avisa e segue.
+2. **Roda o setup de novo.** O setup confere cada peça e só mexe no que a versão nova pede: troca as skills que mudaram, regrava o bloco de regras, instala a peça nova. O que já está certo fica como está.
+
+Bom saber:
+- Precisa da pasta clonada com Git. Se você baixou em ZIP, baixe o ZIP da versão nova e rode o setup de novo (ou passe a usar o Git: [seção 4](#4-passo-1-baixar-o-projeto-clonar)).
+- Se você editou um arquivo da pasta `dev-setup` e o mesmo arquivo mudou na versão nova, ele para **antes** de mexer no computador e avisa. Para personalizar sem esse problema, faça cópias fora da pasta (veja [Atualizar, personalizar e manter o que é seu](#atualizar-personalizar-e-manter-o-que-é-seu)).
+- Usou opções no setup? Repita no comando de atualizar: `update-windows.bat -PhpBranch 8.5` ou `PHP_BRANCH=8.5 bash update-linux.sh`.
+- Programa que já está numa versão aceita não é trocado por um mais novo. O Claude Code e o T3 Code se atualizam sozinhos.
+
+<details>
+<summary>Detalhes técnicos: como o comando de atualizar se protege</summary>
+
+- O `git pull` usa `--ff-only`: só avança para a versão nova, sem misturar nem apagar nada seu. Se não der, o setup nem roda.
+- Ele confere se a pasta é mesmo um clone deste projeto. Um ZIP extraído dentro de outro repositório Git não puxa o repositório errado.
+- No Windows, o `git pull` roda como usuário normal e só o setup pede admin. No Linux, mesmo com `sudo`, o `git` roda como o seu usuário, e a pasta continua sendo sua.
+- O `git pull` pode trocar o próprio arquivo de update enquanto ele roda. Por isso o `.bat` deixa tudo numa linha só e o `.sh` roda de dentro de uma função: os dois terminam sem ler o arquivo trocado. O setup que roda em seguida já é o da versão nova.
+</details>
+
 ---
 
 ## 9. Claude Code com skills prontas
 
-**Em resumo:** depois do setup, em **qualquer** pasta de projeto em que você abrir o terminal e digitar `claude`, ele já sabe as regras de segurança, banco de dados e design, e tem 30 skills à mão. Você não precisa chamar nenhuma: o Claude consulta a skill certa quando o assunto aparece. Se quiser forçar, peça pelo nome, por exemplo *"use a skill ship-gate antes de publicar"*.
+**Em resumo:** depois do setup, em **qualquer** pasta de projeto em que você abrir o terminal e digitar `claude`, ele já sabe as regras de segurança, banco de dados e design, e tem 36 skills à mão. Você não precisa chamar nenhuma: o Claude consulta a skill certa quando o assunto aparece. Se quiser forçar, peça pelo nome, por exemplo *"use a skill ship-gate antes de publicar"*.
 
 As skills ficam na sua pasta de usuário (`~/.claude`), e não dentro de cada projeto. Por isso valem para todos os projetos, inclusive os que você ainda vai criar.
 
@@ -290,7 +328,7 @@ Instalar não quer dizer que todas rodam o tempo todo. Uma skill não é um prog
 
 Uma pergunta ou um ajuste pequeno de texto, cor ou CSS não abre skill nenhuma.
 
-**Quanto pesa:** a lista das 30 skills ocupa cerca de 3 mil tokens e as regras cerca de 2 mil. Juntas, são uns 15% do que o Claude já carrega ao abrir. Uma skill aberta acrescenta em média 2 mil tokens, e um arquivo de linguagem do code-reviewer, uns 1,3 mil (só o da linguagem do projeto, e só numa revisão). O que encarece de verdade é o número de passos. Num teste com as regras antigas, que mandavam rodar tudo sempre, uma recuperação de senha levou 45 passos. Mais de um terço deles foi do `/simplify` e dos verificadores, e cada passo relê a conversa inteira. Por isso esses passos agora só rodam no caso certo.
+**Quanto pesa:** a lista das 36 skills ocupa cerca de 4 mil tokens e as regras cerca de 2 mil. Juntas, são uns 18% do que o Claude já carrega ao abrir. Uma skill aberta acrescenta em média 2 mil tokens, e um arquivo de linguagem do code-reviewer, uns 1,3 mil (só o da linguagem do projeto, e só numa revisão). O que encarece de verdade é o número de passos, porque cada passo relê a conversa inteira. O `/simplify` e os verificadores somam muitos passos, e por isso só rodam no caso certo.
 
 ### As regras que valem sempre
 O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no começo de toda conversa. O texto completo está em [`claude/CLAUDE.md`](claude/CLAUDE.md). Resumindo:
@@ -312,7 +350,7 @@ O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no c
 - mudanças pequenas, sem inventar funções, e código encurtado só quando fica mais claro;
 - antes de publicar: revisão de segurança e a sua aprovação.
 
-### As 30 skills
+### As 36 skills
 | Para quê | Skills |
 |---|---|
 | Começar um projeto | `project-init` (cria e confere `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem), `grill-with-docs` (confronta um plano com as regras de negócio e as decisões registradas) |
@@ -320,19 +358,90 @@ O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no c
 | Entender o pedido | `grill-me` (pergunta até ficar claro), `fable-goal` (transforma uma explicação solta num pedido claro) |
 | Segurança | `php-hostinger-security` (PHP seguro na hospedagem compartilhada, com verificador que aponta IDOR, mass assignment, SSRF, open redirect, token previsível, CORS, falta de CSP e de no-store), `secrets-guard` (senhas e chaves fora do Git e do navegador, sem abrir o `.env`), `ship-gate` (checklist antes de publicar), `code-reviewer` (revisão, com regras para PHP), `senior-backend` (APIs, login e proteção; a seção 10 tem as mesmas regras do kit em Node), `security-pen-testing` (auditoria OWASP, com roteiros de teste para cross-tenant, account takeover, cache poisoning e clickjacking), `dependency-auditor` (bibliotecas com falhas, lendo `pnpm-lock.yaml` e `composer.lock`), `skill-security-auditor` (confere skills novas antes de instalar) |
 | Banco de dados e velocidade | `sql-database-assistant` (acha queries lentas ou perigosas), `database-designer` (tabelas e índices), `performance-profiler` (mede antes de mexer) |
-| Visual | `frontend-design` (visual com identidade própria, sem cara de IA), `mobile-first-design` (confere responsividade e "cara de template"), `ui-design-system` (cores, fontes e espaçamentos), `a11y-audit` (acessibilidade e contraste) |
+| Visual | `impeccable` (desenha, critica e lapida interfaces sem cara de IA; `/impeccable audit` aponta os padrões genéricos), `mobile-first-design` (confere responsividade e "cara de template"), `ui-design-system` (cores, fontes e espaçamentos), `a11y-audit` (acessibilidade e contraste) |
+| Texto sem cara de IA | `unslop` (reescreve tirando os vícios de texto de IA), `unslop-review` (só aponta, sem mudar), `unslop-file` (revisa um arquivo inteiro, com verificador), `unslop-commit` (mensagens de commit), `unslop-reasoning` (explicações e relatórios), `unslop-help` (resumo dos comandos). As checagens automáticas foram feitas para inglês |
 | Vender para clientes | `client-site-demos` (demonstração do site do cliente a partir de um briefing, marcada como demo e fora do Google) |
 | Revisão e entrega | `human-gate` (página para você aprovar), `red-green-proof` (prova que o bug foi corrigido), `code-tour` (explica o código), `full-page-screenshot` (print da página inteira), `session-handoff` (resumo para continuar em outra conversa), `write-a-skill` (cria skills e templates seus) |
 
 Cinco delas foram escritas para este kit (`php-hostinger-security`, `mobile-first-design`, `client-site-demos`, `project-init`, `secrets-guard`); as outras são cópias de repositórios públicos, sem os arquivos de teste. De onde vem cada uma e as licenças: [`claude/THIRD_PARTY.md`](claude/THIRD_PARTY.md).
 
 ### Atualizar, personalizar e manter o que é seu
-- **Atualizar:** `git pull` na pasta do dev-setup e rode o setup de novo. Só as skills instaladas por ele e que mudaram são trocadas; arquivos que saíram do kit somem também da sua cópia.
+- **Atualizar:** rode o [comando de atualizar](#atualizar-o-dev-setup-um-comando) (`update-windows.bat` ou `bash update-linux.sh`). Só as skills instaladas por ele e que mudaram são trocadas; arquivos que saíram do kit somem também da sua cópia.
 - **Skills suas não são tocadas:** cada skill do setup tem um arquivo `.dev-setup` dentro. Se já existir uma skill sua com o mesmo nome, o setup mantém a sua e avisa.
 - **Quer mudar uma skill do kit?** Copie a pasta com outro nome e mude a cópia. A original é substituída a cada execução.
 - **Regras suas:** escreva no `~/.claude/CLAUDE.md` **fora** do bloco entre `<!-- dev-setup:inicio -->` e `<!-- dev-setup:fim -->`. Só esse bloco é reescrito.
 
-## 10. Ligando com a Hostinger
+---
+
+## 10. T3 Code: o Claude numa janela, com projetos e conversas
+
+**Em resumo:** o T3 Code é o Claude Code com cara de aplicativo de mensagens. Na lateral ficam as conversas, separadas por projeto; no meio, a conversa aberta. Você pede em português do mesmo jeito. Ele usa o mesmo login, as mesmas 36 skills e as mesmas regras, porque quem trabalha por baixo é o próprio Claude Code. É gratuito e de código aberto (licença MIT): você paga só o seu plano do Claude, e o uso conta no mesmo limite do terminal.
+
+> **Versão inicial.** Os criadores avisam que o projeto está "bem no começo" e que pode ter bugs. Se algo travar, o `claude` no terminal ([seção 9](#9-claude-code-com-skills-prontas)) continua funcionando, com os mesmos projetos.
+
+### Antes de abrir pela primeira vez
+1. **Faça login no Claude Code.** Abra um terminal e rode:
+   ```bash
+   claude auth login
+   ```
+   O navegador abre para você entrar na sua conta do Claude (plano Pro ou superior). Se você já usa o `claude` no terminal, isso já está feito.
+2. **Abra o T3 Code** pelo menu Iniciar (Windows) ou pelo menu de aplicativos (Linux). No Linux, também dá para digitar `t3code` no terminal.
+
+### Primeira abertura: três telas rápidas
+1. **Computadores:** o seu já vem marcado. É só continuar.
+2. **Agentes:** ele confere se o Claude Code está instalado e com login. Se aparecer um botão de login, clique: abre um terminal com o comando pronto.
+3. **Importar projetos:** ele lista as pastas em que você já usou o Claude Code, com as conversas dos últimos 30 dias. Marque as que quiser continuar no T3 Code, ou pule e adicione depois.
+
+### Deixe ele pedir licença antes de agir (recomendado)
+De fábrica, toda conversa nova começa em **Full access**: o Claude roda comandos e muda arquivos sem perguntar. Para quem está começando, é mais seguro ele pedir antes. Vá em **Settings → Threads → New threads → Permissions** e escolha **Auto-accept edits** ou **Supervised**.
+
+| Modo | O que acontece |
+|---|---|
+| **Supervised** | Pede a sua aprovação antes de rodar comandos e antes de mudar arquivos. |
+| **Auto-accept edits** | Muda arquivos sozinho, mas pode pedir aprovação para os comandos. |
+| **Auto** | Uma revisão automática aprova o que é rotina e pergunta o resto. |
+| **Full access** | Faz tudo sem perguntar. |
+
+Para trocar o modo de uma conversa só, use o menu ao lado do modelo, embaixo da caixa de mensagem (atalho `Ctrl+Shift+A`). Quando o Claude pede aprovação, o pedido aparece na conversa. Aprove, ou recuse escrevendo o motivo, e ele ajusta o plano.
+
+### Projeto e conversa, o básico
+- **Projeto** é uma pasta do seu computador: o site, o sistema.
+- **Conversa** (no app aparece como *thread*) é um pedido ou assunto dentro de um projeto. Abra uma conversa nova para cada tarefa separada, assim o Claude não mistura os assuntos.
+- O app está em inglês, mas quase tudo passa pela **paleta de comandos**: aperte `Ctrl+K` e digite o que procura, como na busca do celular. Ela acha comandos, projetos e conversas.
+
+### Como fazer cada coisa
+
+| Quero... | Como |
+|---|---|
+| **Abrir um projeto que já está no computador** | `Ctrl+K` → **Add project** → **Local folder**. Digite ou navegue até a pasta (por exemplo `C:\Users\voce\Documents\meu-site` ou `~/projetos/meu-site`) e confirme. O projeto entra na lateral e abre uma conversa nova nele. |
+| **Criar um projeto do zero** | `Ctrl+K` → **New project** → digite o nome (por exemplo "Barbearia Centro"). Ele cria a pasta `barbearia-centro` dentro de `~/.t3/projects`, já com Git, e abre uma conversa nela. Peça, por exemplo: *"comece um site de uma página para esta barbearia, mobile first"*. Prefere outra pasta, como Documentos? Crie a pasta vazia no Explorador de Arquivos e use **Local folder**. |
+| **Baixar (clonar) um projeto do GitHub** | `Ctrl+K` → **Add project** → escolha o GitHub ou cole o endereço do repositório → escolha onde salvar. Dá para escrever o primeiro pedido enquanto ele baixa. |
+| **Nova conversa no projeto em que estou** | `Ctrl+Shift+N`: abre direto no projeto atual. |
+| **Nova conversa em outro projeto** | `Ctrl+N`: se você tiver mais de um projeto, ele pergunta qual. Ou `Ctrl+K` → **New thread in...** → escolha o projeto. Também dá para trocar o projeto de uma conversa nova pelo menu no topo dela, antes de mandar a primeira mensagem. |
+| **Voltar para uma conversa de outro projeto** | Clique nela na lateral. Com muitas conversas, aperte `Ctrl+K` e digite parte do nome da conversa ou do projeto. `Ctrl+1` a `Ctrl+9` abrem as nove primeiras da lista. |
+| **Ver as conversas agrupadas por projeto** | Ligue **Settings → Labs → Boring sidebar (group by project)**. Cada projeto vira uma "pasta" na lateral, e o botão de lápis ao lado do nome abre uma conversa nova naquele projeto. |
+| **Conversa rápida, sem projeto** | `Ctrl+Alt+N`. Os arquivos que ele criar ficam numa pasta própria dentro de `~/.t3/scratch`. Se virar algo sério, use **Turn into project** no menu da conversa. |
+| **Tirar da lista o que terminou** | Menu da conversa → **Settle thread**. Ela sai da lista ativa sem ser apagada; **Un-settle thread** traz de volta. |
+
+### Skills e regras no T3 Code
+- As regras do `CLAUDE.md` valem igual, porque o T3 Code usa a mesma pasta `~/.claude` do terminal.
+- As skills entram sozinhas quando o assunto aparece. Para chamar uma pelo nome, digite `$` na caixa de mensagem e escolha (por exemplo `$ship-gate`). A barra `/` mostra os comandos, como o `/compact`.
+- Rodou o setup de novo com o T3 Code aberto? Aperte `Ctrl+K` → **Restart agent session** para ele carregar as skills novas. A conversa continua de onde estava.
+
+<details>
+<summary>Detalhes técnicos: abrir pelo terminal, uso de dados e espaço em disco</summary>
+
+- **Pelo terminal:** em **Settings → About**, clique em **Install** ao lado de **t3 command**. Num terminal novo, dentro da pasta de um projeto, `t3 app` abre uma conversa nova para aquela pasta e adiciona o projeto se precisar (`t3 app ../outro-projeto` faz o mesmo para outra pasta). O app precisa estar aberto.
+- **Uso de dados:** de fábrica, o T3 Code envia estatísticas de uso para os criadores: modelo, duração, tokens e um identificador da conta embaralhado (hash). Não vão as mensagens, as respostas nem os seus arquivos. Para desligar, crie a variável de ambiente `T3CODE_TELEMETRY_ENABLED` com o valor `false` (Windows: variável de usuário; Linux: `export T3CODE_TELEMETRY_ENABLED=false` no `~/.bashrc`) e abra o app de novo.
+- **Espaço:** o pacote do Linux ocupa uns 500 MB instalado; no Windows, o instalador tem uns 290 MB.
+- **Atualizações:** o app se atualiza sozinho. No Linux com `.deb`, ele pede a sua senha a cada atualização.
+- **Celular:** há apps para iOS e Android que comandam o T3 Code do computador. O setup não configura isso.
+- Documentação oficial, em inglês: [t3.codes](https://t3.codes) e a pasta [`docs`](https://github.com/pingdotgg/t3code/tree/main/docs) do repositório.
+</details>
+
+---
+
+## 11. Ligando com a Hostinger
 
 **Em resumo:** o que você testa aqui é o que vai para o ar lá. Para isso dar certo, três detalhes do projeto precisam "conversar" com a Hostinger: o banco, a versão do Node e o pnpm.
 
@@ -357,7 +466,7 @@ Deixe host, banco, usuário e senha em **variáveis de ambiente** (um arquivo `.
 
 ---
 
-## 11. Deu problema? Peça ajuda ao Claude
+## 12. Deu problema? Peça ajuda ao Claude
 
 **Em resumo:** copie a mensagem de erro e mande para o Claude junto com o contexto. Ele lê, explica em português e diz o que fazer. Você pode usar o **chat** (mais simples) ou o **Claude Code**, que roda no terminal e consegue olhar os arquivos sozinho.
 
@@ -395,13 +504,15 @@ O Claude Code roda dentro da pasta do projeto: ele lê o README e os scripts, ro
    - *"Me ajude a criar um banco e um usuário igual ao que eu criei no hPanel."*
    - *"Como deixo o meu projeto pronto para subir na Hostinger com pnpm e Node 24?"*
 
+Prefere janela em vez de terminal? No T3 Code, abra a pasta `dev-setup` como projeto (`Ctrl+K` → **Add project** → **Local folder**) e peça do mesmo jeito ([seção 10](#10-t3-code-o-claude-numa-janela-com-projetos-e-conversas)).
+
 ### Cuidados
 - **Nunca cole senhas** no chat. Troque por `***`, principalmente a senha do MariaDB e a do `.env`.
 - Se o Claude sugerir um comando que você não entende, pergunte *"o que esse comando faz?"* antes de rodar.
 
 ---
 
-## 12. Desinstalar
+## 13. Desinstalar
 
 **Em resumo:** dá para remover tudo. Os comandos abaixo desfazem o que o setup instalou.
 
@@ -414,6 +525,7 @@ rmdir /s /q C:\php
 
 :: terminal NORMAL, sem admin (o winget instalou o pnpm só para o seu usuário e recusa remover como admin)
 winget uninstall pnpm.pnpm
+winget uninstall T3Tools.T3Code
 ```
 Depois, em "Editar as variáveis de ambiente do sistema", tire do PATH as entradas `C:\php\8.4`, `...\MariaDB 13.0\bin` e `%LOCALAPPDATA%\pnpm\bin`, e apague a variável `PNPM_HOME`.
 
@@ -423,7 +535,11 @@ sudo apt remove 'php8.4-*' mariadb-server
 sudo rm /usr/local/bin/composer
 rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
 # depois tire as linhas do nvm e do pnpm do ~/.bashrc (ou ~/.zshrc)
+
+sudo apt remove t3code                # T3 Code no Ubuntu/Debian
+rm ~/.local/bin/t3code ~/.local/share/applications/t3code.desktop   # T3 Code no Fedora/Alma/Rocky
 ```
+Os dados do T3 Code (projetos criados nele e conversas sem projeto) ficam em `~/.t3` (Windows: `%USERPROFILE%\.t3`). Apague essa pasta só se não quiser guardar nada dela.
 
 **Claude Code, skills e Python** (Windows e Linux)
 - Skills: apague em `~/.claude/skills/` só as pastas que têm o arquivo `.dev-setup` dentro.
@@ -433,7 +549,7 @@ rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
 
 ---
 
-## 13. Segurança
+## 14. Segurança
 
 **Em resumo:** o setup só baixa de fontes oficiais, confere que nada veio corrompido ou adulterado e deixa o banco fechado para a internet.
 
@@ -442,25 +558,9 @@ rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
 - `session.upload_progress.enabled = 0` é a mitigação que o PHP recomendou em 23/10/2026 para a CVE-2026-115560, que ainda não tem versão corrigida.
 - O MariaDB só aceita conexões do próprio computador (`127.0.0.1`).
 - O instalador oficial do Claude Code confere o SHA256 do programa antes de instalar.
+- O T3 Code vem da página oficial de releases do projeto: no Windows, o winget confere o SHA256; no Linux, o setup confere o SHA-512 publicado na mesma versão e recusa o arquivo se não bater.
 - As skills são arquivos fixos (cópias de repositórios públicos e cinco escritas para o kit), sem nada baixado na hora. O que está na pasta `claude/` é exatamente o que vai para o seu computador.
 - O `.gitignore` deste repositório deixa fora do Git o cache do Python, o `.env` (mantendo o `.env.example`), chaves e certificados (`*.pem`, `*.key`, `id_rsa*`), arquivos de credencial de nuvem e dumps de banco.
-
----
-
-## 14. Status dos testes
-
-- **Windows 10 22H2, em 27/10/2026**: testado de ponta a ponta. Passaram a instalação completa, uma segunda execução sem duplicar nada, a troca entre Node 22, 24 e 26 e o pnpm (com globais) nas três versões. PHP e Node também gravaram e leram do MariaDB. A desinstalação completa voltou o PC ao estado anterior.
-- **Linux**: só passou na checagem de sintaxe. Teste numa máquina virtual ou VPS antes de usar em algo importante.
-- **Skills e regras do Claude, em 27/10/2026**: a cópia das skills e o bloco do `CLAUDE.md` foram testados no Windows 10 (PowerShell 5.1) e no Git Bash, numa pasta temporária. Passaram estes cenários:
-  - primeira instalação;
-  - segunda execução sem mudar nada;
-  - skill do usuário com o mesmo nome mantida;
-  - skill que saiu do kit removida;
-  - regras do usuário mantidas antes e depois do bloco;
-  - `CLAUDE.md` inexistente.
-- **Conferir antes de instalar, em 27/10/2026**: a lógica de versões foi rodada isoladamente no Windows e no Git Bash, com versões simuladas (PHP corrigido e não corrigido, MariaDB 10.4 recusado e 11.4 aceito, MySQL 8.0 recusado e 8.4 aceito, Node com versões faltando, pnpm do npm não aceito). A instalação real de PHP, MariaDB e nvm por cima de peças já existentes ainda não foi feita.
-- **Instalação do Python e do Claude Code pelo setup**: ainda não testada, porque a máquina de teste já tinha os dois. O setup só reconheceu e pulou.
-- **Skills escritas para o kit, em 28/10/2026**: os scripts das cinco foram rodados em pastas temporárias no Windows (Python 3.14), e as cinco passam no checklist da `write-a-skill`. Nenhum resultado desses testes fica no repositório.
 
 ---
 
@@ -480,3 +580,5 @@ rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
 | **hPanel** | O painel de controle da Hostinger. |
 | **Skill** | Um "manual de especialista" que o Claude consulta quando o assunto aparece. É uma pasta com instruções e, às vezes, pequenas ferramentas. |
 | **`CLAUDE.md`** | O arquivo de regras que o Claude lê no começo de toda conversa. |
+| **Thread** | O nome que o T3 Code dá para cada conversa. |
+| **Paleta de comandos (`Ctrl+K`)** | A busca do T3 Code: você digita o que quer fazer (abrir projeto, nova conversa) e escolhe na lista. |

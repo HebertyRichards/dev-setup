@@ -47,7 +47,8 @@ Ambiente: sites e sistemas em PHP 8.4 ou Node 24, com MariaDB/MySQL, publicados 
 - Mobile first: o CSS base é o do celular e as media queries usam `min-width`. Ao criar uma página ou refazer um layout, confira em 360px e rode o verificador da skill mobile-first-design; em ajuste pequeno, não.
 - Demonstração para mostrar a um cliente como ficaria o site dele: skill client-site-demos (faixa de demonstração e `noindex` até o contrato; nada de depoimento inventado).
 - O navegador só consome dados. Nada sensível no HTML, no JavaScript ou nas respostas da API (hash de senha, dados de outros usuários, chaves).
-- Visual com identidade própria (skill frontend-design), sem cara de template de IA nem texto de enchimento. Contraste e acessibilidade no padrão WCAG AA; ao criar visual novo, confira com a skill a11y-audit.
+- Visual com identidade própria, sem cara de template de IA: ao criar ou refazer uma interface, use a skill impeccable (`/impeccable audit` aponta os padrões genéricos de IA). Contraste e acessibilidade no padrão WCAG AA; ao criar visual novo, confira com a skill a11y-audit.
+- Texto sem cara de IA nem enchimento. Para revisar um texto pronto (página, e-mail, post), use a skill unslop. As checagens automáticas dela foram feitas para inglês; em português, siga as orientações da skill.
 
 ## Banco de dados
 - Nunca faça query dentro de loop (N+1): use JOIN ou `WHERE id IN (...)`.

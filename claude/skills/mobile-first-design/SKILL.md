@@ -9,7 +9,7 @@ Most visitors arrive on a phone. Build for 360px first and let wider screens add
 
 ## Workflow
 
-1. **Direction first.** Collect the real material: logo, brand colours, photos, the audience, what the visitor must do (call, WhatsApp, book, buy). Read [references/no-ai-look.md](references/no-ai-look.md) before choosing styles. For the visual concept itself, use the `frontend-design` skill; this skill makes it hold up on a phone.
+1. **Direction first.** Collect the real material: logo, brand colours, photos, the audience, what the visitor must do (call, WhatsApp, book, buy). Read [references/no-ai-look.md](references/no-ai-look.md) before choosing styles. For the visual concept itself, use the `impeccable` skill; this skill makes it hold up on a phone.
 2. **Start the CSS from [assets/base.css](assets/base.css)**, or write it the same way: phone rules in the base, `@media (min-width: ...)` adds columns and spacing.
 3. **Build at 360px**, then check 768, 1024 and 1440.
 4. **Run the checker:** `python scripts/mobile_first_checker.py <site-folder>` (`--json` for machine output). Fix every HIGH; review each MEDIUM and LOW.

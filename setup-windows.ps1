@@ -6,6 +6,8 @@
     - MariaDB (compativel com o MySQL da Hostinger), so escutando em 127.0.0.1
     - Python (para os scripts das skills) e Claude Code
     - Skills e regras do Claude em ~\.claude: valem em qualquer projeto em que voce rodar "claude"
+    - T3 Code: janela para conversar com o Claude Code, com projetos e conversas na lateral
+      (opcional; -SkipT3Code pula. Se falhar, so avisa: o resto ja esta pronto)
 
   Cada etapa confere antes: se a pessoa ja tem a peca na versao certa (mesmo instalada por
   outro meio, como XAMPP), nao instala nem muda nada. So instala o que falta ou esta velho.
@@ -24,7 +26,8 @@ param(
     [int]$NodeDefault = 24,
     [string]$PhpRoot = 'C:\php',
     [string]$ClaudeHome = (Join-Path $env:USERPROFILE '.claude'),
-    [switch]$RemoveMsiNode
+    [switch]$RemoveMsiNode,
+    [switch]$SkipT3Code
 )
 
 $ErrorActionPreference = 'Stop'
@@ -470,6 +473,19 @@ function Install-ClaudeCode {
     }
 }
 
+# App de janela do T3 Code (github.com/pingdotgg/t3code, MIT). Usa o login, as skills e o
+# CLAUDE.md do Claude Code. O winget confere o SHA256 do instalador; depois o app se atualiza sozinho.
+function Install-T3Code {
+    Step 'T3 Code (janela para conversar com o Claude Code)'
+    if ($SkipT3Code) { Write-Host 'Pulado (-SkipT3Code)'; return }
+    try {
+        Install-WingetPackage 'T3Tools.T3Code'
+    } catch {
+        # Peca opcional e ainda em versao inicial: nao derruba o resto do setup
+        Warn "T3 Code nao foi instalado: $($_.Exception.Message). Tente depois: winget install --id T3Tools.T3Code -e"
+    }
+}
+
 # Copia as skills do kit para $ClaudeHome\skills (valem em qualquer projeto) e grava o
 # bloco de regras no CLAUDE.md global. Nunca mexe em skill do usuario nem fora do bloco.
 function Install-ClaudeKit {
@@ -555,6 +571,7 @@ try {
     Install-Python
     Install-ClaudeCode
     Install-ClaudeKit
+    Install-T3Code
 
     Send-EnvironmentChange
     Update-SessionEnv
@@ -573,6 +590,9 @@ try {
     Write-Host "    mariadb -u root -p -e `"CREATE DATABASE app; CREATE USER 'app'@'localhost' IDENTIFIED BY 'troque-isto'; GRANT ALL ON app.* TO 'app'@'localhost';`""
     Write-Host '  Claude:  abra o terminal na pasta de qualquer projeto e digite claude'
     Write-Host "           as skills ($ClaudeHome\skills) e as regras ($ClaudeHome\CLAUDE.md) ja vem carregadas"
+    if (-not $SkipT3Code) {
+        Write-Host '  T3 Code: procure "T3 Code" no menu Iniciar. Faca login no Claude antes: claude auth login'
+    }
 } catch {
     Write-Host "`nERRO: $($_.Exception.Message)" -ForegroundColor Red
     exit 1
