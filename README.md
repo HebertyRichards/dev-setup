@@ -476,6 +476,24 @@ Deixe host, banco, usuário e senha em **variáveis de ambiente** (um arquivo `.
 - **Windows**: a janela preta fica aberta no final. Procure a linha em vermelho que começa com **ERRO:**. Para copiar, selecione o texto com o mouse e aperte **Enter** (ou clique com o botão direito).
 - **Linux**: procure a linha **ERRO:** no terminal e copie com `Ctrl+Shift+C`.
 
+### Erro 9009: "'powershell' não é reconhecido como um comando interno ou externo"
+Aparece no Windows quando a pasta do PowerShell sumiu do PATH, a lista de pastas onde o Windows procura programas. Costuma ser obra de outro instalador ou de uma edição manual do PATH. As versões novas do setup e do update já contornam isso. Se a sua cópia é antiga, o `update-windows.bat` também dá esse erro, então atualize uma vez por este caminho:
+
+1. Abra o menu Iniciar, digite **PowerShell** e clique em **Windows PowerShell**. Aberto pelo menu, ele funciona mesmo com o PATH quebrado.
+2. Cole o bloco abaixo e aperte **Enter**. Ele acha a pasta `dev-setup` clonada com Git (mesmo que você não lembre onde ela está), baixa a versão nova e roda o setup de novo. Na janela de administrador, clique **Sim**.
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+$lista = @(Get-ChildItem $HOME -Directory -ErrorAction SilentlyContinue | Where-Object Name -ne 'AppData' | Get-ChildItem -Recurse -Depth 4 -Filter update-windows.ps1 -ErrorAction SilentlyContinue) + @(Get-ChildItem 'C:\', "$env:SystemRoot\System32" -Recurse -Depth 1 -Filter update-windows.ps1 -ErrorAction SilentlyContinue)
+$repo = $lista | Where-Object { Test-Path (Join-Path $_.DirectoryName '.git') } | Select-Object -First 1
+if ($repo) { Write-Host "Achei o dev-setup em: $($repo.DirectoryName)" -ForegroundColor Green; & $repo.FullName } else { Write-Host 'Nao achei o dev-setup clonado com git. Mande um print desta janela.' -ForegroundColor Red }
+```
+
+- **Apareceu "Achei o dev-setup em: C:\Windows\System32\..." e depois um erro:** o clone foi feito num terminal de administrador, e só um administrador grava nessa pasta. Abra o PowerShell **como administrador** (botão direito → **Executar como administrador**) e cole de novo.
+- **Apareceu "Nao achei o dev-setup":** a pasta pode estar em outro disco ou ter sido baixada em ZIP. Baixe o projeto de novo ([seção 4](#4-passo-1-baixar-o-projeto-clonar)).
+
+Depois disso, o `update-windows.bat` volta a funcionar com dois cliques. Para consertar o PATH de vez, já que outros programas também chamam o PowerShell pelo nome: `Win+R` → `sysdm.cpl` → **Avançado** → **Variáveis de Ambiente** → em **Variáveis do sistema**, selecione `Path` → **Editar** → **Novo** → `%SystemRoot%\System32\WindowsPowerShell\v1.0\` → **OK** nas três janelas.
+
 ### Opção A: chat do Claude (mais simples)
 1. Abra [claude.ai](https://claude.ai) (site ou app).
 2. Cole uma mensagem neste formato:

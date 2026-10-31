@@ -460,7 +460,8 @@ function Install-ClaudeCode {
         # Instalador oficial: confere o SHA256 do binario e instala em %USERPROFILE%\.local\bin
         $installer = Join-Path $Temp 'claude-install.ps1'
         $Web.DownloadFile('https://claude.ai/install.ps1', $installer)
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer
+        # Caminho completo: o PATH pode estar sem a pasta do PowerShell
+        & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $installer
         if ($LASTEXITCODE -ne 0) { throw "Instalador do Claude Code falhou (codigo $LASTEXITCODE)" }
         $exe = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
         if (-not (Test-Path $exe)) { throw "Claude Code nao apareceu em $exe" }
