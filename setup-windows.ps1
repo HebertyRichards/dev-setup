@@ -55,10 +55,12 @@ function Assert-Sha256([string]$File, [string]$Expected) {
     }
 }
 
+# --source winget: se a origem msstore falhar (ex.: erro de certificado 0x8a15005e), o winget
+# para e pede para escolher a origem, mesmo o pacote existindo so no repositorio winget.
 function Install-WingetPackage([string]$Id, [string]$Custom) {
-    winget list --id $Id -e --accept-source-agreements | Out-Null
+    winget list --id $Id -e --source winget --accept-source-agreements | Out-Null
     if ($LASTEXITCODE -eq 0) { Write-Host "$Id ja instalado"; return }
-    $wingetArgs = @('install', '--id', $Id, '-e', '--silent', '--disable-interactivity',
+    $wingetArgs = @('install', '--id', $Id, '-e', '--source', 'winget', '--silent', '--disable-interactivity',
         '--accept-package-agreements', '--accept-source-agreements')
     if ($Custom) { $wingetArgs += @('--custom', $Custom) }
     winget @wingetArgs
@@ -495,7 +497,7 @@ function Install-T3Code {
         Disable-T3CodeTelemetry
     } catch {
         # Peca opcional e ainda em versao inicial: nao derruba o resto do setup
-        Warn "T3 Code nao foi instalado: $($_.Exception.Message). Tente depois: winget install --id T3Tools.T3Code -e"
+        Warn "T3 Code nao foi instalado: $($_.Exception.Message). Tente depois: winget install --id T3Tools.T3Code -e --source winget"
     }
 }
 
