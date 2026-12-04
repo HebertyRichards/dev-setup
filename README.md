@@ -468,17 +468,18 @@ Deixe host, banco, usuário e senha em **variáveis de ambiente** (um arquivo `.
 
 ### Publicar com Git: cada push na `main` atualiza o site (PHP)
 
-**Em resumo:** o GitHub envia o código para a Hostinger sozinho, mas antes faz backup do banco e depois confere se o site abriu. Peça ao Claude: *"configure o deploy automático deste projeto na Hostinger"*. Ele segue o guia `references/deploy.md` da skill `php-hostinger-security`.
+**Em resumo:** o padrão é importar o repositório na tela **Git** do hPanel, com o deploy automático ligado. Se isso não funcionar, o plano B é o GitHub Actions enviar o código por SSH. Peça ao Claude: *"publique este projeto na Hostinger pelo Git"*. Ele segue o guia `references/deploy.md` da skill `php-hostinger-security`.
+
+**Padrão: Git do hPanel**
 
 | Cuidado | Por quê |
 |---|---|
-| Não use o "Git" do hPanel num projeto com pastas fora da `public_html` (`app/`, `database/`...) | Ele copia o repositório inteiro **para dentro** da `public_html`: o site dá **erro 403** e as pastas internas ficam expostas na internet. |
-| O repositório fica numa pasta `site/` ao lado, e a `public_html` vira um atalho (symlink) para `site/public_html` | Só a pasta pública vai para a web; o `.env` fica em `site/.env`, fora dela. |
-| O envio é do GitHub **para** o servidor, por SSH | Funciona mesmo quando a organização do GitHub bloqueia "Deploy keys". |
-| A chave do deploy vai num secret do GitHub (Environment `production`, só a `main`) | Copie a chave sem mostrar na tela: `Get-Content $HOME\.ssh\github_actions_deploy -Raw \| Set-Clipboard`. Só apague a cópia do PC depois do primeiro deploy verde. |
+| Projeto com pastas fora da `public_html` (`app/`, `database/`...) precisa de um `.htaccess` na raiz do repositório (modelo `htaccess-repo-root.txt` da skill) | O hPanel copia o repositório inteiro **para dentro** da `public_html`. Sem esse arquivo, o site dá **erro 403** e as pastas internas ficam expostas. |
+| O `.env` fica acima da `public_html` (`~/domains/<domínio>/.env`), nunca no repositório | Senhas fora da internet e fora do Git. |
+| O hPanel só copia arquivos | Depois de um deploy com mudança no banco, rode a migration por SSH, com backup antes. |
 | Mudança no banco é sempre uma migration nova, e o seed nunca sobrescreve preços | Senão, um deploy pode voltar valores que a dona do site já tinha mudado. |
 
-Para acompanhar: aba **Actions** do repositório. Verde = no ar. Vermelho = nada mudou no site depois do passo que falhou; mande o print para o Claude.
+**Plano B: GitHub Actions por SSH.** Use quando a organização do GitHub bloqueia "Deploy keys", quando o 403 não sai ou quando você quer backup e migrations automáticos a cada deploy. Custa uns 10 minutos a mais na primeira vez: SSH ligado e a chave num secret do GitHub. Para copiar a chave sem mostrar na tela: `Get-Content $HOME\.ssh\github_actions_deploy -Raw | Set-Clipboard`. Só apague a cópia do PC depois do primeiro deploy verde. Para acompanhar, abra a aba **Actions**. Verde significa no ar. Vermelho significa que nada mudou no site depois do passo que falhou; mande o print para o Claude.
 
 ---
 

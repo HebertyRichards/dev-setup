@@ -1,16 +1,30 @@
-# Deploying a PHP site to Hostinger with Git (auto-deploy on push to main)
+# Deploying a PHP site to Hostinger with Git
 
-Use this for the first publish of a PHP project, for moving a site that was uploaded by hand to Git, and for a 403 or an exposed `app/`/`.env` after a Git deploy. Commands assume shared or cloud hosting with SSH (hPanel: enable SSH access; the port is usually 65002).
+Use this for the first publish of a PHP project, for moving a site that was uploaded by hand to Git, and for a 403 or an exposed `app/`/`.env` after a Git deploy.
 
-## Pick the method
+**Default: import the repository with hPanel's Git screen.** **Fallback: GitHub Actions pushing over SSH**, when the default cannot work (table below). Do not start with the fallback; switch only when one of its reasons applies, and tell the user which one.
 
-| Method | Use when | Why not always |
-|---|---|---|
-| **GitHub Actions → SSH → `git push` to the server** (recommended) | always works, also when the GitHub organization disables deploy keys; runs backup, migrations and a smoke test on every deploy | needs SSH and one secret in GitHub |
-| hPanel "Git" deployment | public repo, or a private repo whose org allows deploy keys, **and** a project with nothing outside `public_html` | it clones the whole repo **into** `public_html`: a repo with `app/`, `database/`, `.git` next to `public_html/` returns **403** (no `index.php` at the web root) and exposes the internals; no backup, no migrations |
-| File Manager / FTP | a one-off static page | no history, easy to upload `.env` or forget a file |
+## Default: hPanel Git import
 
-## Server layout (code outside the web root)
+1. hPanel → Git: repository URL, branch `main`, install path empty (= `public_html`, which must be empty on the first deploy; move the old files aside first and take a database backup).
+2. Private repository: hPanel shows an SSH key; add it to the GitHub repo as a read-only **Deploy key**.
+3. Auto-deploy: turn it on in the same screen and add the webhook URL it shows to GitHub → Settings → Webhooks. Every push to `main` then updates the site.
+4. **Layout:** hPanel puts the whole repository inside `public_html`. A project with `app/`, `database/`, `tools/` next to its `public_html/` folder needs [../assets/htaccess-repo-root.txt](../assets/htaccess-repo-root.txt) committed as `.htaccess` at the repo root: it serves every URL from the project's `public_html/`, so the internal folders return 404. Without it: **403 on the whole site** (no `index.php` at the web root) and the internals exposed.
+5. **`.env`:** never in the repo. Create it above the web root (`~/domains/<domain>/.env`, `chmod 600`) and make the bootstrap read it from there (`dirname(__DIR__, 2) . '/.env'` when the bootstrap is in `app/`), so it is not inside `public_html`.
+6. **Migrations:** hPanel only copies files. After a deploy that adds a migration, back up the database and run it over SSH (`cd ~/domains/<domain>/public_html && php tools/migrar.php`), right away: code that uses a new column breaks until the migration runs.
+7. Check after the first deploy: `/` returns 200; `/.env`, `/.git/config`, `/app/...` do not.
+
+## Fallback: when to switch to GitHub Actions over SSH
+
+| Reason | Why the default fails |
+|---|---|
+| "Deploy keys: Disabled by <org>" on a private repo | hPanel cannot read the repository |
+| the site keeps returning 403 or exposing internals with the root `.htaccess` | the server ignores the rewrite (check `/` and `/app/...` again) |
+| the owner wants a database backup and migrations on every deploy, with a check that the site opened | hPanel only copies files |
+
+The fallback keeps the repo **outside** the web root and needs SSH plus one GitHub secret (about 10 minutes more the first time). The sections below are for the fallback.
+
+## Fallback: server layout (code outside the web root)
 
 ```
 ~/domains/<domain>/
@@ -23,7 +37,7 @@ Use this for the first publish of a PHP project, for moving a site that was uplo
 
 The repo keeps `public_html/` as its web folder, the same as locally, so no path changes between machines.
 
-## One-time setup
+## Fallback: one-time setup
 
 Ask before each step that touches the live site, and take a database backup first (phpMyAdmin export or the backup script below).
 
@@ -47,7 +61,7 @@ Ask before each step that touches the live site, and take a database backup firs
    Check `/` returns 200 and `/.env`, `/.git/config`, `/app/...` do not. Roll back with `rm public_html && mv public_html_antigo public_html`. Delete `public_html_antigo` only after the owner confirms.
 5. **Database:** run the migrations (`php tools/migrar.php` or the project's command). An existing database that predates migrations needs a baseline (mark the first migrations as applied when their tables exist) instead of re-running them.
 
-## Auto-deploy with GitHub Actions
+## Fallback: auto-deploy with GitHub Actions
 
 1. **Deploy key** (on the PC, never printed):
    ```bash
@@ -63,8 +77,8 @@ Ask before each step that touches the live site, and take a database backup firs
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| 403 on the whole site after hPanel Git deploy | the repo root landed in `public_html`, which has no `index.php` | the layout above |
-| "Deploy keys: Disabled by <org>" | organization policy | Actions pushing over SSH (no key on the server side is needed to read GitHub) |
+| 403 on the whole site after hPanel Git deploy | the repo root landed in `public_html`, which has no `index.php` | the root `.htaccess` (default), or the fallback layout |
+| "Deploy keys: Disabled by <org>" | organization policy | the fallback: Actions pushing over SSH (the server never reads GitHub) |
 | `Load key ".../deploy": error in libcrypto` | the secret is not a valid key: pasted with Windows line endings, truncated, or the `.pub` was pasted | the workflow strips `\r` and checks the key with `ssh-keygen -y`; generate a new pair if the private key is gone |
 | `Permission denied (publickey,password)` with a valid key | public key missing from `authorized_keys` (hPanel rewrote it) | append it again |
 | push refused: "working tree has local changes" | a file was edited on the server | commit that change in the repo or `git -C site checkout -- <file>` on the server after review |
@@ -75,7 +89,7 @@ Ask before each step that touches the live site, and take a database backup firs
 
 ## Rules
 
+- In the fallback, the backup runs before the push, so a failed backup stops the deploy before anything changes.
 - Schema changes are numbered migration files recorded in a `schema_migrations` table; a migration that ran anywhere is never edited, a fix is a new one.
-- The backup runs before the push, so a failed backup stops the deploy before anything changes.
 - One deploy at a time (`concurrency` without cancel): never cancel a job in the middle of a migration.
 - The workflow never prints secrets, never `cat`s `.env`, and removes the key from the runner at the end.

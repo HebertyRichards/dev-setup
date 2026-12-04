@@ -68,5 +68,5 @@ Ambiente: sites e sistemas em PHP 8.4 ou Node 24, com MariaDB/MySQL, publicados 
 
 ## Antes de publicar
 - Quando a pessoa disser que vai publicar ou pedir o deploy, rode as skills secrets-guard, ship-gate e code-reviewer, além de `pnpm audit --prod` e `composer audit`. Explique os achados em linguagem simples e peça a aprovação de quem pediu (human-gate).
-- Primeira publicação, site enviado à mão que vai passar para o Git, deploy automático ou erro 403 depois de um deploy pelo Git na Hostinger: siga `references/deploy.md` da skill php-hostinger-security (GitHub Actions por SSH, com backup do banco, migrations e conferência do site a cada push na main).
+- Primeira publicação, site enviado à mão que vai passar para o Git, deploy automático ou erro 403 depois de um deploy pelo Git na Hostinger: siga `references/deploy.md` da skill php-hostinger-security. O padrão é importar o repositório pelo Git do hPanel; o GitHub Actions por SSH é o plano B, só quando o padrão não funciona (deploy keys bloqueadas, 403 que não sai).
 <!-- dev-setup:fim -->

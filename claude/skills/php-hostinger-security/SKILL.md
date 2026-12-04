@@ -14,7 +14,7 @@ The person asking may not read code. The code must be secure as written, and the
 3. Scan the project: `python scripts/php_security_scanner.py <project-folder>` (`--json` for machine output).
 4. Fix every CRITICAL and HIGH. If a finding is a false positive, say why and end the line with `// scan-ok: reason`.
 5. Re-run until it prints `Result: PASS`. Review each MEDIUM.
-6. Check what the scanner cannot see (list below), then publish with [references/hostinger.md](references/hostinger.md). First publish, Git or auto-deploy: [references/deploy.md](references/deploy.md) with the `assets/deploy.yml` and `assets/backup-db.sh` templates.
+6. Check what the scanner cannot see (list below), then publish with [references/hostinger.md](references/hostinger.md). First publish, Git or auto-deploy: [references/deploy.md](references/deploy.md) (default hPanel Git import with `assets/htaccess-repo-root.txt`; fallback GitHub Actions with `assets/deploy.yml` and `assets/backup-db.sh`).
 
 ## Rules
 

@@ -1,0 +1,16 @@
+# .htaccess da RAIZ do repositório, para o Git do hPanel (ele instala o repositório inteiro dentro da public_html).
+# Toda URL é servida a partir da pasta public_html/ do projeto: /app/init.php vira public_html/app/init.php
+# e dá 404, então app/, database/, tools/, .git e .env nunca abrem pela web.
+# Confira depois do primeiro deploy: / abre (200) e /.env, /.git/config, /app/... não abrem.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Já está na pasta pública: não reescreve de novo (evita loop)
+    RewriteRule ^(?!public_html/)(.*)$ public_html/$1 [L]
+</IfModule>
+
+# Sem mod_rewrite, nada abre (falha fechada) em vez de expor o código.
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>

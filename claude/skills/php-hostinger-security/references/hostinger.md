@@ -15,7 +15,7 @@ Menu names in hPanel change over time; describe the step, then point to the menu
     └── index.php
 ```
 
-`bootstrap.php` reads `__DIR__ . '/../.env'`. With Git deploys the repository lives next to `public_html`, and `public_html` is a symlink to the repo's own `public_html/`; see [deploy.md](deploy.md). If a plan forces everything into public_html, keep `.env` there only with the `.htaccess` block below in place, and run the scanner (rule ENV-01) to confirm.
+`bootstrap.php` reads `__DIR__ . '/../.env'`. With hPanel Git deploys the repository sits inside `public_html` and a root `.htaccess` serves only its public folder; see [deploy.md](deploy.md). If a plan forces everything into public_html, keep `.env` there only with the `.htaccess` block below in place, and run the scanner (rule ENV-01) to confirm.
 
 ## hPanel checklist before going live
 
@@ -24,7 +24,7 @@ Menu names in hPanel change over time; describe the step, then point to the menu
 3. Database: create the database and user in the MySQL databases screen. Names get the account prefix (`u123456789_app`); the host is usually `localhost`. Put them in `.env`.
 4. SSL: enable the free certificate, then force HTTPS (hPanel toggle or the `.htaccess` rule).
 5. Upload `.htaccess` from `assets/htaccess.txt` to public_html.
-6. Deploy with GitHub Actions over SSH ([deploy.md](deploy.md): backup, migrations and a smoke test on every push to main). hPanel's own Git deployment clones the whole repo into public_html: only for repos with nothing outside it. Never upload `.env`, `.git` or database dumps into public_html.
+6. Deploy by importing the repo in hPanel's Git screen (default) or, when that cannot work, GitHub Actions over SSH (fallback); both in [deploy.md](deploy.md). Never upload `.env`, `.git` or database dumps into public_html.
 7. Cron jobs (for cleanup such as old `login_attempts`) live in the advanced section of hPanel.
 
 ## What shared hosting does not have, and what to use instead
