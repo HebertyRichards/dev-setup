@@ -10,6 +10,7 @@ Ambiente: sites e sistemas em PHP 8.4 ou Node 24, com MariaDB/MySQL, publicados 
 
 ## Projeto novo
 - Quando a pessoa pedir para começar um site ou sistema, ofereça a skill project-init: `AGENTS.md` com os comandos reais e as regras, `CONTEXT.md` com as regras de negócio e `docs/adr/` com as decisões difíceis de desfazer e seus trade-offs. Para uma pergunta ou um arquivo avulso, não ofereça.
+- Site PHP na Hostinger: comece já com o código fora da `public_html` (só a pasta pública vai para a web), `.env` fora do Git e mudanças de banco como migrations numeradas, desde a primeira tabela. Seed que insere preços ou configurações roda uma vez só e nunca sobrescreve o que já existe.
 - Se o projeto tem `CONTEXT.md`, regra de negócio nova ou alterada vai para ele na mesma mudança. Decisão difícil de desfazer, com alternativas reais, vira ADR com `project_docs.py adr` da project-init. Preferência de estilo não vira regra nem ADR.
 
 ## Segurança do backend
@@ -67,4 +68,5 @@ Ambiente: sites e sistemas em PHP 8.4 ou Node 24, com MariaDB/MySQL, publicados 
 
 ## Antes de publicar
 - Quando a pessoa disser que vai publicar ou pedir o deploy, rode as skills secrets-guard, ship-gate e code-reviewer, além de `pnpm audit --prod` e `composer audit`. Explique os achados em linguagem simples e peça a aprovação de quem pediu (human-gate).
+- Primeira publicação, site enviado à mão que vai passar para o Git, deploy automático ou erro 403 depois de um deploy pelo Git na Hostinger: siga `references/deploy.md` da skill php-hostinger-security (GitHub Actions por SSH, com backup do banco, migrations e conferência do site a cada push na main).
 <!-- dev-setup:fim -->

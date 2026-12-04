@@ -1,6 +1,6 @@
 ---
 name: php-hostinger-security
-description: Writes and reviews secure PHP backends for sites hosted on Hostinger - PDO prepared statements, escaped output, CSRF, owner and tenant checks (IDOR/BOLA), field allow-lists against mass assignment and parameter tampering, password_hash logins, safe password reset, hardened sessions, login throttling without Redis, fail-closed checks, safe redirects, SSRF-safe URL fetching, uploads, security headers (CSP, clickjacking), no-store cache for logged-in pages, CORS, .htaccess, secrets outside public_html, composer audit, and N+1-free queries. Use when PHP code handles user input or sensitive actions - forms that save data, login, sign-up or password reset, sessions, SQL with user data, file upload, payments, permissions, multi-tenant data, redirects, fetching URLs or calling an external API - or when publishing PHP on Hostinger or asked for a PHP security review. Not needed for text, layout or CSS-only changes.
+description: Writes and reviews secure PHP backends for sites hosted on Hostinger - PDO prepared statements, escaped output, CSRF, owner and tenant checks (IDOR/BOLA), field allow-lists against mass assignment and parameter tampering, password_hash logins, safe password reset, hardened sessions, login throttling without Redis, fail-closed checks, safe redirects, SSRF-safe URL fetching, uploads, security headers (CSP, clickjacking), no-store cache for logged-in pages, CORS, .htaccess, secrets outside public_html, composer audit, and N+1-free queries. Use when PHP code handles user input or sensitive actions - forms that save data, login, sign-up or password reset, sessions, SQL with user data, file upload, payments, permissions, multi-tenant data, redirects, fetching URLs or calling an external API - or when publishing PHP on Hostinger, setting up Git or GitHub Actions auto-deploy to Hostinger, fixing a 403 after a Git deploy, or asked for a PHP security review. Not needed for text, layout or CSS-only changes.
 ---
 
 # PHP backend security on Hostinger
@@ -14,7 +14,7 @@ The person asking may not read code. The code must be secure as written, and the
 3. Scan the project: `python scripts/php_security_scanner.py <project-folder>` (`--json` for machine output).
 4. Fix every CRITICAL and HIGH. If a finding is a false positive, say why and end the line with `// scan-ok: reason`.
 5. Re-run until it prints `Result: PASS`. Review each MEDIUM.
-6. Check what the scanner cannot see (list below), then publish with [references/hostinger.md](references/hostinger.md).
+6. Check what the scanner cannot see (list below), then publish with [references/hostinger.md](references/hostinger.md). First publish, Git or auto-deploy: [references/deploy.md](references/deploy.md) with the `assets/deploy.yml` and `assets/backup-db.sh` templates.
 
 ## Rules
 

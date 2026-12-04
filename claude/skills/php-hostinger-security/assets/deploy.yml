@@ -1,0 +1,95 @@
+# Modelo: copie para .github/workflows/deploy.yml e troque cada TODO. Passo a passo em references/deploy.md.
+# Deploy automático na Hostinger: todo push na main atualiza o site.
+# Ordem: confere a sintaxe do PHP → backup do banco → envia o código por SSH → migrations → confere o site.
+# Se qualquer passo falhar, os seguintes não rodam e o GitHub avisa por e-mail.
+name: Deploy na Hostinger
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # botão "Run workflow" para refazer o deploy à mão
+
+# Um deploy por vez; um novo push espera o anterior terminar (nunca cancela no meio de uma migration).
+concurrency:
+  group: deploy-producao
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      SITE_DIR: domains/TODO-dominio/site      # pasta do repositório no servidor, a partir do home
+      SITE_URL: https://TODO-dominio
+      SSH_HOST: TODO-ip                         # hPanel → Acesso SSH
+      SSH_PORT: "65002"
+      SSH_USER: TODO-u123456789
+      # Linha de `ssh-keyscan -p 65002 -t ed25519 <ip>`, conferida com a impressão digital do seu primeiro login
+      SSH_KNOWN_HOST: "[TODO-ip]:65002 ssh-ed25519 TODO"
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # histórico completo: o servidor recebe por git push
+
+      - name: Conferir a sintaxe do PHP
+        run: |
+          git ls-files '*.php' | while read -r f; do
+            php -l "$f" > /dev/null || { echo "Erro de sintaxe em $f"; exit 1; }
+          done
+
+      - name: Preparar o acesso SSH
+        env:
+          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          # tr tira o \r de uma chave colada no Windows (senão: "error in libcrypto")
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          ssh-keygen -y -f ~/.ssh/deploy > /dev/null || { echo "O secret HOSTINGER_SSH_KEY não é uma chave privada válida"; exit 1; }
+          # Chave do servidor fixada: se mudar, o deploy para em vez de conectar num servidor falso.
+          echo "$SSH_KNOWN_HOST" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host hostinger
+            HostName $SSH_HOST
+            Port $SSH_PORT
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ConnectTimeout 20
+          EOF
+
+      - name: Backup do banco
+        # Roda a versão do script que está neste commit, antes de qualquer mudança no servidor.
+        run: ssh hostinger "cd $SITE_DIR && bash -s" < tools/backup-db.sh
+
+      - name: Enviar o código
+        # O servidor atualiza os arquivos na hora (receive.denyCurrentBranch=updateInstead).
+        # Se alguém mexeu em arquivo direto no servidor, o push é recusado em vez de sobrescrever.
+        run: git push hostinger:"$SITE_DIR" HEAD:main
+
+      - name: Migrations
+        run: ssh hostinger "cd $SITE_DIR && php tools/migrar.php" # TODO: o comando de migration do projeto
+
+      - name: Conferir o site
+        run: |
+          for path in /; do # TODO: outras páginas que precisam abrir (ex.: /admin/login.php)
+            code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 5 "$SITE_URL$path")
+            echo "$path -> $code"
+            [ "$code" = 200 ] || exit 1
+          done
+          # Código interno nunca pode abrir pela internet. TODO: um arquivo de cada pasta fora da public_html
+          for path in /.env /.git/config /app/init.php; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL$path")
+            echo "$path -> $code"
+            [ "$code" != 200 ] || { echo "EXPOSTO: $path"; exit 1; }
+          done
+
+      - name: Apagar a chave do runner
+        if: always()
+        run: rm -f ~/.ssh/deploy

@@ -466,6 +466,20 @@ GRANT ALL ON app.* TO 'app'@'localhost';
 
 Deixe host, banco, usuário e senha em **variáveis de ambiente** (um arquivo `.env`, por exemplo). O código continua o mesmo; só os valores mudam entre local e Hostinger.
 
+### Publicar com Git: cada push na `main` atualiza o site (PHP)
+
+**Em resumo:** o GitHub envia o código para a Hostinger sozinho, mas antes faz backup do banco e depois confere se o site abriu. Peça ao Claude: *"configure o deploy automático deste projeto na Hostinger"*. Ele segue o guia `references/deploy.md` da skill `php-hostinger-security`.
+
+| Cuidado | Por quê |
+|---|---|
+| Não use o "Git" do hPanel num projeto com pastas fora da `public_html` (`app/`, `database/`...) | Ele copia o repositório inteiro **para dentro** da `public_html`: o site dá **erro 403** e as pastas internas ficam expostas na internet. |
+| O repositório fica numa pasta `site/` ao lado, e a `public_html` vira um atalho (symlink) para `site/public_html` | Só a pasta pública vai para a web; o `.env` fica em `site/.env`, fora dela. |
+| O envio é do GitHub **para** o servidor, por SSH | Funciona mesmo quando a organização do GitHub bloqueia "Deploy keys". |
+| A chave do deploy vai num secret do GitHub (Environment `production`, só a `main`) | Copie a chave sem mostrar na tela: `Get-Content $HOME\.ssh\github_actions_deploy -Raw \| Set-Clipboard`. Só apague a cópia do PC depois do primeiro deploy verde. |
+| Mudança no banco é sempre uma migration nova, e o seed nunca sobrescreve preços | Senão, um deploy pode voltar valores que a dona do site já tinha mudado. |
+
+Para acompanhar: aba **Actions** do repositório. Verde = no ar. Vermelho = nada mudou no site depois do passo que falhou; mande o print para o Claude.
+
 ---
 
 ## 12. Deu problema? Peça ajuda ao Claude
