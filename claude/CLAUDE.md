@@ -8,6 +8,14 @@ Ambiente: sites e sistemas em PHP 8.4 ou Node 24, com MariaDB/MySQL, publicados 
 - Skill e verificador (scanner, checker, `/simplify`) só no caso específico indicado em cada seção. Pergunta, explicação ou ajuste pequeno de texto, cor ou CSS não abrem skill nem rodam verificador.
 - Fora desses casos, termine o pedido e, se valer a pena, recomende numa linha no final (por exemplo: "Quer que eu rode o verificador de segurança?"). Só rode se a pessoa aceitar.
 
+## Tarefa de código (feature, bug, refatoração ou análise)
+- Vale sempre que o pedido muda ou analisa código de um projeto, sem a pessoa precisar pedir. Pergunta solta, explicação ou conversa não entram aqui.
+- Antes de mexer, leia o `AGENTS.md` do projeto e, na parte que a tarefa toca, o que ele aponta: requisito em `docs/PRD.md`, termo em `CONTEXT.md`, decisão em `docs/adr/`. Se a tarefa contradiz um deles, diga antes de codificar. Repo sem `AGENTS.md`: faça a tarefa e ofereça a project-init numa linha no final.
+- Bug: skill red-green-proof (causa provada, teste que falha antes da correção e passa depois).
+- Feature, mudança em vários arquivos, ou em login, banco ou migration: skill zero-hallucination-coder. Ajuste pequeno segue só a seção Código.
+- Análise ou revisão de código, sem mudar: skill code-reviewer.
+- Para terminar: rode os comandos marcados como gate no `AGENTS.md` (ou os testes e o lint que o projeto tiver) e mostre a saída. Regra de negócio nova ou alterada vai para o PRD, termo novo para o `CONTEXT.md` e decisão difícil de desfazer para um ADR, na mesma mudança.
+
 ## Projeto novo
 - Quando a pessoa pedir para começar um site ou sistema, ofereça a skill project-init, começando pelo produto antes do código: `docs/PRD.md` com o problema, as regras (BR) com motivo e critério de aceite, o plano de entregas e o que ficou fora; `CONTEXT.md` com o glossário; `AGENTS.md` com os comandos reais, as regras e o que nunca pode quebrar; `docs/adr/` com as decisões difíceis de desfazer e as alternativas recusadas. Para uma pergunta ou um arquivo avulso, não ofereça.
 - Site PHP na Hostinger: comece já com o código fora da `public_html` (só a pasta pública vai para a web), `.env` fora do Git e mudanças de banco como migrations numeradas, desde a primeira tabela. Seed que insere preços ou configurações roda uma vez só e nunca sobrescreve o que já existe.
