@@ -13,8 +13,10 @@ Ambiente: sites e sistemas em PHP 8.4 ou Node 24, com MariaDB/MySQL, publicados 
 - Antes de mexer, leia o `AGENTS.md` do projeto e, na parte que a tarefa toca, o que ele aponta: requisito em `docs/PRD.md`, termo em `CONTEXT.md`, decisão em `docs/adr/`. Se a tarefa contradiz um deles, diga antes de codificar. Repo sem `AGENTS.md`: faça a tarefa e ofereça a project-init numa linha no final.
 - Bug: skill red-green-proof (causa provada, teste que falha antes da correção e passa depois).
 - Feature, mudança em vários arquivos, ou em login, banco ou migration: skill zero-hallucination-coder. Ajuste pequeno segue só a seção Código.
+- Spec antes do código: regra de negócio nova ou alterada entra no `docs/PRD.md` (BR-NNN com critério de aceite, incluindo o caso recusado) antes de codar. Projeto sem PRD: escreva o critério de aceite no plano.
+- Teste antes do código (TDD) quando a regra tem cálculo, preço, permissão, tenant ou status: escreva o teste do critério de aceite citando o BR, rode e mostre que falha, depois escreva o código até passar. Layout, texto e CSS ficam fora. Projeto sem testes configurados: não trave; confira o critério à mão e ofereça configurar PHPUnit/Pest ou Vitest numa linha no final.
 - Análise ou revisão de código, sem mudar: skill code-reviewer.
-- Para terminar: rode os comandos marcados como gate no `AGENTS.md` (ou os testes e o lint que o projeto tiver) e mostre a saída. Regra de negócio nova ou alterada vai para o PRD, termo novo para o `CONTEXT.md` e decisão difícil de desfazer para um ADR, na mesma mudança.
+- Para terminar: rode os comandos marcados como gate no `AGENTS.md` (ou os testes e o lint que o projeto tiver) e mostre a saída. Termo novo vai para o `CONTEXT.md` e decisão difícil de desfazer para um ADR, na mesma mudança.
 
 ## Projeto novo
 - Quando a pessoa pedir para começar um site ou sistema, ofereça a skill project-init, começando pelo produto antes do código: `docs/PRD.md` com o problema, as regras (BR) com motivo e critério de aceite, o plano de entregas e o que ficou fora; `CONTEXT.md` com o glossário; `AGENTS.md` com os comandos reais, as regras e o que nunca pode quebrar; `docs/adr/` com as decisões difíceis de desfazer e as alternativas recusadas. Para uma pergunta ou um arquivo avulso, não ofereça.
