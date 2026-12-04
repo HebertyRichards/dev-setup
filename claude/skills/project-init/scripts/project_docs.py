@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""project_docs.py - set up and check AGENTS.md, CLAUDE.md, CONTEXT.md and docs/adr/ in any project.
+"""project_docs.py - set up and check AGENTS.md, CLAUDE.md, GEMINI.md, CONTEXT.md, docs/PRD.md and docs/adr/.
 
 Stdlib only. Never opens .env files (it only notes whether .env.example exists).
 
   python project_docs.py scan  <project>            # stack, real commands, existing docs
-  python project_docs.py init  <project> [--dry-run] # create only the missing files, never overwrite
+  python project_docs.py init  <project> [--dry-run] [--gemini]
+                                                     # create only the missing files, never overwrite
   python project_docs.py check <project> [--json]    # lint the docs
   python project_docs.py check --sample              # check a built-in set of bad docs
   python project_docs.py adr   <project> --title "MySQL on Hostinger" [--type software|business-rule|process] [--dry-run]
-                                                     # next numbered ADR from the template, never overwrites
+                                                     # next numbered ADR, added to the docs/adr/README.md index
 
-check looks for: missing AGENTS.md or CLAUDE.md import, generic advice ("clean code", "prefer X
-over Y" with no reason), TODO left, business rules without a reason or enforced only in the
-front-end, ADRs without trade-offs or with bad names, and secrets written in the docs (shown masked).
+check looks for: missing AGENTS.md or agent files that don't import it, generic advice ("clean code",
+"prefer X over Y" with no reason), TODO left, requirements without a reason or acceptance criteria,
+code paths in the PRD, ADRs without rejected alternatives or consequences, ADRs missing from the index,
+broken relative links, BR/ADR ids cited but not defined, and secrets written in the docs (shown masked).
 
 Exit: 0 = done / PASS; 1 = check BLOCKED (a HIGH finding); 2 = usage error.
 """
@@ -43,6 +45,8 @@ PURPOSES = [
     ("Migrate", ("migrate", "migration", "db:migrate")),
 ]
 DONE_PURPOSES = ("Test", "Lint", "Type check", "Build")
+ADR_FILE = re.compile(r"(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
+ADR_EXTRA = ("README.md", "TEMPLATE.md")   # allowed in docs/adr/ besides the numbered records
 
 
 def read(path):
@@ -157,8 +161,11 @@ def scan(root):
     adr_dir = os.path.join(root, "docs", "adr")
     docs = {
         "AGENTS.md": exists("AGENTS.md"), "CLAUDE.md": exists("CLAUDE.md") or exists(".claude", "CLAUDE.md"),
+        "GEMINI.md": exists("GEMINI.md"),
         "CONTEXT.md": exists("CONTEXT.md") or exists("CONTEXT-MAP.md"), "README.md": exists("README.md"),
-        "docs/adr": len([n for n in os.listdir(adr_dir) if n.endswith(".md")]) if os.path.isdir(adr_dir) else 0,
+        "docs/PRD.md": exists("docs", "PRD.md"),
+        "docs/adr": len([n for n in os.listdir(adr_dir) if ADR_FILE.fullmatch(n)]) if os.path.isdir(adr_dir) else 0,
+        "docs/adr/README.md": exists("docs", "adr", "README.md"),
         ".env.example": exists(".env.example"),
     }
     return {"stack": stack, "commands": unique, "docs": docs,
@@ -166,11 +173,13 @@ def scan(root):
 
 
 def render_commands(facts):
-    lines = ["- %s: `%s`" % (purpose, cmd) for purpose, cmd, _ in facts["commands"]]
+    lines = ["| What | Command | Gate |", "|---|---|---|"]
     if facts["docs"][".env.example"]:
-        lines.insert(0, "- Setup: copy `.env.example` to `.env` and fill in the values (never commit `.env`)")
+        lines.append("| Setup | copy `.env.example` to `.env` and fill in the values (never commit `.env`) | |")
+    lines += ["| %s | `%s` | %s |" % (purpose, cmd, "yes" if purpose in DONE_PURPOSES else "")
+              for purpose, cmd, _ in facts["commands"]]
     if not facts["commands"]:
-        lines.append("- TODO: how to install, run, test and build. Write only commands you have run.")
+        lines.append("| TODO | how to install, run, test and build | |")
     return "\n".join(lines)
 
 
@@ -184,7 +193,7 @@ def template(name, values):
     return re.sub(r"\{\{(\w+)\}\}", lambda m: values.get(m.group(1), m.group(0)), text)
 
 
-def init(root, dry_run):
+def init(root, dry_run, gemini=False):
     facts = scan(root)
     values = {"STACK": ", ".join(facts["stack"]) or "TODO: language, framework, database, hosting",
               "COMMANDS": render_commands(facts), "DONE": render_done(facts),
@@ -199,11 +208,19 @@ def init(root, dry_run):
         if "@AGENTS.md" not in claude:
             notes.append("CLAUDE.md already exists and does not import AGENTS.md. Ask the user before changing it: "
                          "move the rules every agent needs into AGENTS.md and put @AGENTS.md on its first line.")
+    if gemini and not facts["docs"]["GEMINI.md"]:
+        plan.append(("GEMINI.md", template("GEMINI.template.md", values)))
+    elif facts["docs"]["GEMINI.md"] and "@AGENTS.md" not in (read(os.path.join(root, "GEMINI.md")) or ""):
+        notes.append("GEMINI.md does not import AGENTS.md. Ask the user before changing it: keep only Gemini's "
+                     "scope there and put @AGENTS.md on its first line.")
     if not facts["docs"]["CONTEXT.md"]:
         plan.append(("CONTEXT.md", template("CONTEXT.template.md", values)))
-    if not facts["docs"]["docs/adr"]:
-        plan.append((os.path.join("docs", "adr", "0001-record-decisions-with-trade-offs.md"),
-                     template("adr-0001.template.md", values)))
+    if not facts["docs"]["docs/PRD.md"]:
+        plan.append((os.path.join("docs", "PRD.md"), template("PRD.template.md", values)))
+    if not facts["docs"]["docs/adr/README.md"]:
+        plan.append((os.path.join("docs", "adr", "README.md"), template("adr-README.template.md", values)))
+        if facts["docs"]["docs/adr"]:
+            notes.append("docs/adr/ already has records: add one row per ADR to the index in docs/adr/README.md.")
     print("Stack: " + (", ".join(facts["stack"]) or "not detected"))
     for rel, text in plan:
         path = os.path.join(root, rel)
@@ -215,7 +232,7 @@ def init(root, dry_run):
             fh.write(text)
         print("created: " + rel)
     if not plan:
-        print("Nothing to create: AGENTS.md, CLAUDE.md, CONTEXT.md and docs/adr/ already exist.")
+        print("Nothing to create: the agent files, CONTEXT.md, docs/PRD.md and docs/adr/README.md already exist.")
     for n in notes:
         print("NOTE: " + n)
     print("Next: fill every TODO with the user (one question at a time), then run: project_docs.py check " + root)
@@ -245,6 +262,8 @@ def new_adr(root, title, kind, dry_run):
         print("error: no docs/adr/ yet. Run first: project_docs.py init " + root, file=sys.stderr)
         return 2
     numbers = [int(m.group(1)) for m in (re.match(r"(\d{4})-", n) for n in os.listdir(adr_dir)) if m]
+    if os.path.exists(os.path.join(adr_dir, "README.md")):   # folded or retired numbers are never reused
+        numbers += [int(n) for n in re.findall(r"\bADR (\d{4})\b", read(os.path.join(adr_dir, "README.md")) or "")]
     number = max(numbers, default=0) + 1
     name = "%04d-%s.md" % (number, slug)
     if dry_run:
@@ -255,8 +274,13 @@ def new_adr(root, title, kind, dry_run):
     with open(os.path.join(adr_dir, name), "x", encoding="utf-8", newline="\n") as fh:   # "x": never overwrite
         fh.write(text)
     print("created: docs/adr/" + name)
-    print("Next: confirm it meets the three criteria in ADR 0001, fill Context, Decision, Alternatives and "
-          "Trade-offs with the user (one question at a time), then run: project_docs.py check " + root)
+    index = os.path.join(adr_dir, "README.md")
+    if os.path.exists(index):
+        with open(index, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("| [%04d](%s) | %s |\n" % (number, name, title))
+        print("indexed: docs/adr/README.md")
+    print("Next: confirm it meets the bar in docs/adr/README.md, fill Context, Decision, Rejected alternatives and "
+          "Consequences with the user (one question at a time), then run: project_docs.py check " + root)
     return 0
 
 
@@ -267,8 +291,8 @@ RULES = {
                    "Run: project_docs.py init <project>"),
     "DOC-SHARED": ("CLAUDE.md exists but AGENTS.md does not: other agents (Codex, Cursor) miss the rules.",
                    "Move the shared rules to AGENTS.md and keep @AGENTS.md at the top of CLAUDE.md."),
-    "DOC-IMPORT": ("CLAUDE.md does not import AGENTS.md: Claude Code will not read it.",
-                   "Put @AGENTS.md on the first line of CLAUDE.md."),
+    "DOC-IMPORT": ("An agent file (CLAUDE.md, GEMINI.md) does not import AGENTS.md: that agent will not read it.",
+                   "Put @AGENTS.md on its first line and keep only that agent's scope below it."),
     "DOC-COMMANDS": ("AGENTS.md has no commands in backticks: agents will guess how to test and build.",
                      "Add a ## Commands section with the real install, dev, test, lint and build commands."),
     "DOC-GENERIC": ("Generic advice: any project could have this line, so it only costs attention.",
@@ -276,8 +300,21 @@ RULES = {
     "DOC-PREF": ("A preference without a reason: agents follow it blindly or ignore it.",
                  "Add why (\"because ...\"), or delete it if a linter or formatter already enforces it."),
     "DOC-TODO": ("TODO left in the docs.", "Ask the user and fill it in, or delete the line."),
-    "DOC-LONG": ("AGENTS.md + CLAUDE.md over 200 lines: long instructions get skimmed.",
-                 "Move business rules to CONTEXT.md and decisions to docs/adr/; cut what is generic."),
+    "DOC-LONG": ("Agent instructions over 300 lines: long instructions get skimmed.",
+                 "Move requirements to docs/PRD.md, terms to CONTEXT.md and decisions to docs/adr/; cut what is generic."),
+    "DOC-LINK": ("Relative link to a file that does not exist.", "Fix the path or remove the link."),
+    "DOC-ID": ("A requirement or ADR id is cited but not defined anywhere.",
+               "Fix the id, or add the BR heading to docs/PRD.md or the ADR file to docs/adr/."),
+    "PRD-MISSING": ("No docs/PRD.md: requirements have no acceptance criteria and refused ideas get proposed again.",
+                    "Run: project_docs.py init <project>, then fill it with the user."),
+    "PRD-WHY": ("Requirement without a reason: nobody can tell if it still applies.",
+                "Add **Why:** with the source - law, contract, owner decision or incident."),
+    "PRD-ACCEPT": ("Requirement without acceptance criteria: nobody can prove it works.",
+                   "Add **Acceptance criteria:** with observable results, including the refused case."),
+    "PRD-CODE": ("Source file named in a requirement: the PRD says what, not how, and file names go stale.",
+                 "Cite the BR id from the code instead; put where it is enforced in AGENTS.md 'What must never break'."),
+    "CTX-RULES": ("Business rules (BR-NNN) live in CONTEXT.md: the glossary and the requirements get mixed.",
+                  "Move each BR to docs/PRD.md with Rule, Why and Acceptance criteria; keep only terms in CONTEXT.md."),
     "DOC-SECRET": ("Something that looks like a secret is written in the docs (value hidden here).",
                    "Remove it, replace with the variable name (e.g. DB_PASSWORD), and rotate the secret if it was ever committed."),
     "CTX-WHY": ("Business rule without a reason: nobody can tell if it still applies.",
@@ -287,10 +324,11 @@ RULES = {
     "CTX-CLIENT": ("Business rule enforced only in the front-end: anyone can bypass it.",
                    "Enforce it on the server (API, controller, database constraint); the front-end may only repeat it for UX."),
     "ADR-NAME": ("File in docs/adr/ not named NNNN-short-slug.md.", "Rename it, e.g. 0002-mysql-on-hostinger.md."),
-    "ADR-TRADEOFF": ("ADR without a Trade-offs section.",
-                     "Add ## Trade-offs: what we gain, what we pay, what the rejected option would cost."),
-    "ADR-ALT": ("ADR without alternatives: a reader cannot tell it was a real trade-off.",
-                "Add ## Alternatives with the options considered and why each was not chosen."),
+    "ADR-REJECTED": ("ADR without rejected alternatives: a reader cannot tell it was a real choice.",
+                     "Add ## Rejected alternatives: why each option was tempting and what rules it out."),
+    "ADR-CONSEQ": ("ADR without consequences: the cost and how it fails are unknown.",
+                   "Add ## Consequences: what it costs, and whether it fails loudly or quietly, open or closed."),
+    "ADR-INDEX": ("ADR missing from the index in docs/adr/README.md.", "Add a row: | [NNNN](file.md) | the decision |"),
     "ADR-NUM": ("Two ADRs share a number.", "Renumber the newer one."),
 }
 ACRONYMS = re.compile(r"\b(DRY|SOLID|KISS|YAGNI)\b")   # case-sensitive: "solid colour" is fine
@@ -363,52 +401,143 @@ def check_context(rel, text, out):
             out.append(finding("CTX-CLIENT", "MEDIUM", rel, line, where.group(0).strip()))
 
 
+LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+BR_REF = re.compile(r"\bBR-(\d{3,})\b")
+ADR_REF = re.compile(r"\bADR[ -]?(\d{4})\b")
+SOURCE_FILE = re.compile(r"`[^`\n]*\.(php|py|js|mjs|ts|tsx|jsx|vue|svelte|sql|go|rb|java|cs)`", re.I)
+
+
+def br_blocks(text):
+    """(line, heading, body) for each '### BR-NNN' section."""
+    out = []
+    for m in re.finditer(r"^###\s+BR-.*$", text, re.M):
+        nxt = re.compile(r"^#{1,3}\s", re.M).search(text, m.end())
+        out.append((text.count("\n", 0, m.start()) + 1, m.group(0).strip(), text[m.end():nxt.start() if nxt else len(text)]))
+    return out
+
+
+def check_prd(rel, text, out):
+    for line, head, body in br_blocks(text):
+        why = re.search(r"\*\*(why|por qu[eê]|motivo)\b[^*]*\*\*\s*:?\s*(.*)", body, re.I)
+        if not why or not why.group(2).strip():
+            out.append(finding("PRD-WHY", "MEDIUM", rel, line, head))
+        if not re.search(r"\*\*(acceptance criteria|crit[eé]rios? de aceite)\b", body, re.I):
+            out.append(finding("PRD-ACCEPT", "MEDIUM", rel, line, head))
+        m = SOURCE_FILE.search(body)
+        if m:
+            out.append(finding("PRD-CODE", "LOW", rel, line, m.group(0)))
+
+
+def prose(text):
+    """Lines outside fenced code blocks, with their numbers."""
+    in_code = False
+    for n, line in enumerate(text.splitlines(), 1):
+        if line.strip().startswith("```"):
+            in_code = not in_code
+        elif not in_code:
+            yield n, line
+
+
+def check_refs(root, docs, out):
+    """Broken relative links, and BR/ADR ids cited but not defined."""
+    brs, adrs = set(), set()
+    for rel, text in docs.items():
+        if rel in ("docs/PRD.md", "CONTEXT.md"):
+            brs.update(re.findall(r"^###\s+BR-(\d{3,})", text, re.M))
+        m = re.fullmatch(r"docs/adr/(\d{4})-.*\.md", rel)
+        if m:
+            adrs.add(m.group(1))
+        if rel == "docs/adr/README.md":   # folded or retired numbers stay valid references
+            adrs.update(ADR_REF.findall(text) + re.findall(r"\[(\d{4})\]", text))
+    for rel, text in docs.items():
+        base = os.path.dirname(os.path.join(root, rel))
+        for n, line in prose(text):
+            for target in LINK.findall(line):
+                if re.match(r"[a-z][a-z0-9+.-]*:|#|<|\{", target, re.I):
+                    continue
+                path = target.split("#", 1)[0]
+                if path and not os.path.exists(os.path.normpath(os.path.join(base, path))):
+                    out.append(finding("DOC-LINK", "MEDIUM", rel, n, target))
+            # "new ids continue from BR-022" names the next free id, which does not exist yet by definition
+            code_free = re.sub(r"`[^`]*`|\b(continues? from|next free|pr[oó]xim[oa])\b.*", "", line, flags=re.I)
+            for num in BR_REF.findall(code_free):
+                if num not in brs:
+                    out.append(finding("DOC-ID", "MEDIUM", rel, n, "BR-" + num))
+            for num in ADR_REF.findall(code_free):
+                if num not in adrs:
+                    out.append(finding("DOC-ID", "MEDIUM", rel, n, "ADR " + num))
+
+
 def check(root):
     out = []
     p = lambda *parts: os.path.join(root, *parts)
     agents = read(p("AGENTS.md"))
     claude_rel = "CLAUDE.md" if os.path.exists(p("CLAUDE.md")) else os.path.join(".claude", "CLAUDE.md")
     claude = read(p(claude_rel))
+    gemini = read(p("GEMINI.md"))
     if agents is None and claude is None:
         out.append(finding("DOC-AGENTS", "HIGH", "AGENTS.md", 0))
     elif agents is None:
         out.append(finding("DOC-SHARED", "MEDIUM", "AGENTS.md", 0))
-    elif claude is None or "@AGENTS.md" not in claude:
-        out.append(finding("DOC-IMPORT", "MEDIUM", claude_rel, 0))
+    else:
+        for rel, text in ((claude_rel, claude), ("GEMINI.md", gemini)):
+            if (rel == claude_rel and text is None) or (text is not None and "@AGENTS.md" not in text):
+                out.append(finding("DOC-IMPORT", "MEDIUM", rel, 0))
     if agents is not None and not re.search(r"`[^`\n]{2,}`", agents):
         out.append(finding("DOC-COMMANDS", "MEDIUM", "AGENTS.md", 0))
-    total = sum(t.count("\n") for t in (agents, claude) if t)
-    if total > 200:
+    total = sum(t.count("\n") for t in (agents, claude, gemini) if t)
+    if total > 300:
         out.append(finding("DOC-LONG", "LOW", "AGENTS.md", 0, "%d lines" % total))
-    for rel, text in (("AGENTS.md", agents), (claude_rel, claude)):
+    docs = {}
+    for rel, text in (("AGENTS.md", agents), (claude_rel.replace(os.sep, "/"), claude), ("GEMINI.md", gemini)):
         if text:
+            docs[rel] = text
             lint_lines(rel, text, out, instructions=True)
     for rel in ("CONTEXT.md", "CONTEXT-MAP.md"):
         text = read(p(rel))
         if text:
+            docs[rel] = text
             lint_lines(rel, text, out, instructions=False)
-            check_context(rel, text, out)
+            if re.search(r"^###\s+BR-", text, re.M):
+                out.append(finding("CTX-RULES", "LOW", rel, 0))
+                check_context(rel, text, out)
+    prd = read(p("docs", "PRD.md"))
+    if prd is None:
+        out.append(finding("PRD-MISSING", "LOW", "docs/PRD.md", 0))
+    else:
+        docs["docs/PRD.md"] = prd
+        lint_lines("docs/PRD.md", prd, out, instructions=False)
+        check_prd("docs/PRD.md", prd, out)
     adr_dir = p("docs", "adr")
     if os.path.isdir(adr_dir):
         numbers = {}
+        index = read(os.path.join(adr_dir, "README.md"))
+        if index is not None:
+            docs["docs/adr/README.md"] = index
         for name in sorted(os.listdir(adr_dir)):
-            if not name.endswith(".md"):
+            if not name.endswith(".md") or name in ADR_EXTRA:
                 continue
             rel = "docs/adr/" + name
-            m = re.fullmatch(r"(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md", name)
+            m = ADR_FILE.fullmatch(name)
             if not m:
                 out.append(finding("ADR-NAME", "MEDIUM", rel, 0))
             else:
                 numbers.setdefault(m.group(1), []).append(rel)
+                if index is not None and "(%s)" % name not in index:
+                    out.append(finding("ADR-INDEX", "LOW", rel, 0))
             text = read(os.path.join(adr_dir, name)) or ""
+            docs[rel] = text
             lint_lines(rel, text, out, instructions=False)
-            if not re.search(r"^#{2,3}\s*(trade-?offs?|custos e ganhos)\b", text, re.I | re.M):
-                out.append(finding("ADR-TRADEOFF", "MEDIUM", rel, 0))
-            if not re.search(r"^#{2,3}\s*(alternatives|considered options|alternativas)\b", text, re.I | re.M):
-                out.append(finding("ADR-ALT", "LOW", rel, 0))
+            # records made with the older template (## Trade-offs) still pass
+            if not re.search(r"^#{2,3}\s*(rejected alternatives|rejected options|alternativas rejeitadas|"
+                             r"trade-?offs?|custos e ganhos)\b", text, re.I | re.M):
+                out.append(finding("ADR-REJECTED", "MEDIUM", rel, 0))
+            if not re.search(r"^#{2,3}\s*(consequences|consequ[eê]ncias)\b", text, re.I | re.M):
+                out.append(finding("ADR-CONSEQ", "LOW", rel, 0))
         for rels in numbers.values():
             if len(rels) > 1:
                 out.append(finding("ADR-NUM", "LOW", rels[-1], 0, ", ".join(rels)))
+    check_refs(root, docs, out)
     out.sort(key=lambda f: (SEVERITIES.index(f["severity"]), f["file"], f["line"]))
     return out
 
@@ -436,20 +565,26 @@ SAMPLE = {
                  "the prices must never reach the browser bundle.\n- DB: mysql://app:S3cretPass@localhost/shop\n"  # secrets-ok: fake
                  "- TODO: commands\n",
     "CLAUDE.md": "Use the skills.\n",
+    "GEMINI.md": "# Gemini\n\nSee [the rules](AGENT.md).\n",
     "CONTEXT.md": "# Shop\n\nOnline shop.\n\n## Business rules\n\n### BR-001: Max discount 30%\n\n"
                   "- **Rule:** discounts never exceed 30%.\n- **Enforced in:** React checkout form\n\n"
                   "### BR-002: Refund within 7 days\n\n- **Rule:** online purchases can be returned within 7 days.\n"
                   "- **Why:** Brazilian Consumer Code, art. 49\n- **Enforced in:** api/refunds.php\n",
+    "docs/PRD.md": "# PRD: Shop\n\n## Requirements\n\n### BR-003: Free shipping over R$ 200\n\n"
+                   "- **Rule:** orders over R$ 200 ship free.\n- **Why:** owner decision.\n"
+                   "- **Enforced in:** `app/Shipping.php`\n\nSee BR-009 and ADR 0007.\n",
     "docs/adr/0001-use-mysql.md": "# 1. Use MySQL\n\nWe use MySQL because Hostinger offers it.\n",
     "docs/adr/notes.md": "# Notes\n\nmisc\n",
 }
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Set up and check AGENTS.md, CLAUDE.md, CONTEXT.md and docs/adr/.")
+    ap = argparse.ArgumentParser(description="Set up and check AGENTS.md, CLAUDE.md, GEMINI.md, CONTEXT.md, "
+                                             "docs/PRD.md and docs/adr/.")
     ap.add_argument("command", nargs="?", choices=("scan", "init", "check", "adr"))
     ap.add_argument("path", nargs="?", default=".", help="project folder (default: current folder)")
     ap.add_argument("--dry-run", action="store_true", help="init and adr: show what would be created")
+    ap.add_argument("--gemini", action="store_true", help="init: also create GEMINI.md (a second agent works here)")
     ap.add_argument("--title", help="adr: the decision in one line")
     ap.add_argument("--type", default="software", choices=("software", "business-rule", "process"),
                     help="adr: kind of decision (default: software)")
@@ -480,7 +615,7 @@ def main():
             print("Docs: " + ", ".join("%s=%s" % kv for kv in facts["docs"].items()))
         return 0
     if args.command == "init":
-        return init(args.path, args.dry_run)
+        return init(args.path, args.dry_run, args.gemini)
     return 1 if report(check(args.path), args.json) else 0
 
 

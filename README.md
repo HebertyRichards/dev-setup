@@ -333,7 +333,7 @@ Uma pergunta ou um ajuste pequeno de texto, cor ou CSS não abre skill nenhuma.
 ### As regras que valem sempre
 O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no começo de toda conversa. O texto completo está em [`claude/CLAUDE.md`](claude/CLAUDE.md). Resumindo:
 - skill e verificador só no caso específico; no resto, o Claude recomenda e espera você aceitar;
-- ao começar um site ou sistema, o Claude oferece criar `AGENTS.md` (comandos e regras), `CONTEXT.md` (regras de negócio) e `docs/adr/` (decisões difíceis de desfazer, com os trade-offs);
+- ao começar um site ou sistema, o Claude oferece criar `docs/PRD.md` (o problema, as regras com critério de aceite, o plano e o que ficou de fora), `CONTEXT.md` (glossário), `AGENTS.md` (comandos, regras e o que nunca pode quebrar) e `docs/adr/` (decisões difíceis de desfazer, com as alternativas recusadas);
 - a validação que protege é feita no servidor; o navegador só mostra e consome dados, sem nada sensível;
 - SQL só com prepared statements, saída HTML escapada, CSRF nos formulários, senha com hash, cookies seguros e rate limit no login;
 - cada usuário só vê o que é dele, e cada empresa (tenant) só vê os dados dela; o dono e a empresa vêm do login, nunca do link;
@@ -354,7 +354,7 @@ O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no c
 ### As 37 skills
 | Para quê | Skills |
 |---|---|
-| Começar um projeto | `project-init` (cria e confere `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem, e cria cada ADR novo já numerado com o comando `adr`), `grill-with-docs` (confronta um plano com as regras de negócio e as decisões registradas) |
+| Começar um projeto | `project-init` (cria e confere `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` opcional, `docs/PRD.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem, acha link quebrado e id de regra ou ADR citado que não existe, e cria cada ADR novo já numerado e no índice com o comando `adr`), `grill-with-docs` (confronta um plano com as regras de negócio e as decisões registradas) |
 | O Claude trabalhar com cuidado | `karpathy-coder` (muda só o que foi pedido), `strict-api` (não inventa funções), `minimalist` (reaproveita antes de criar), `zero-hallucination-coder` (roteiro para funcionalidades grandes) |
 | Entender o pedido | `grill-me` (pergunta até ficar claro), `fable-goal` (transforma uma explicação solta num pedido claro) |
 | Segurança | `php-hostinger-security` (PHP seguro na hospedagem compartilhada, com verificador que aponta IDOR, mass assignment, SSRF, open redirect, token previsível, CORS, falta de CSP e de no-store), `secrets-guard` (senhas e chaves fora do Git e do navegador, sem abrir o `.env`), `ship-gate` (checklist antes de publicar), `code-reviewer` (revisão, com regras para PHP), `senior-backend` (APIs, login e proteção; a seção 10 tem as mesmas regras do kit em Node), `security-pen-testing` (auditoria OWASP, com roteiros de teste para cross-tenant, account takeover, cache poisoning e clickjacking), `dependency-auditor` (bibliotecas com falhas, lendo `pnpm-lock.yaml` e `composer.lock`), `skill-security-auditor` (confere skills novas antes de instalar) |

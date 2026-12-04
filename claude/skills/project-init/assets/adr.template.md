@@ -4,26 +4,39 @@ date: {{DATE}}
 type: {{TYPE}}
 ---
 
-# {{NUMBER}}. {{TITLE}}
+# ADR {{NUMBER}}: {{TITLE}}
+
+<!-- The title names the decision ("Quota resets at midnight in the user's time zone"), not the topic ("Quota").
+`status` is `proposed` until the code ships, then `accepted`. Bar and shape: README.md in this folder. -->
 
 ## Context
 
-What forces this decision: the problem, and the constraints (law, budget, hosting, deadline, partner contract).
+What was observed, with evidence a reader can check (a file, a requirement id, a measured number, a hosting limit). Name the obvious option and why it fails here.
 
 ## Decision
 
-What we will do.
+In the imperative. Name the file, setting or table that carries it.
 
 ## Alternatives
 
-- **Option:** why it was not chosen.
+Optional; delete when there is none. Options that stay viable but are not chosen now.
 
-## Trade-offs
+- **Name.** What it offers. Switch when (a concrete trigger); switching costs (a settings change, a migration).
 
-- **We gain:**
-- **We pay:**
-- **The rejected option would cost:**
+## Rejected alternatives
+
+At least one.
+
+- **Name.** Why it was tempting. What rules it out here.
 
 ## Consequences
 
-What changes in code and operations, and what would make us revisit this decision.
+- What it costs, and what it makes harder later.
+- How it fails: loudly or quietly, and in which direction (grants access or denies it, loses data or keeps it). For a quiet failure, how we would notice.
+
+<!-- When revisited, don't edit the sections above and don't write a new ADR. Append:
+
+## Amendment (<what prompted it>)
+
+What changed and why. If the original claim was wrong, say so here.
+-->

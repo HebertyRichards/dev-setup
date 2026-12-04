@@ -134,7 +134,7 @@ The additions below are **not** part of Matt's upstream skill. They operationali
 
 ### Companion
 
-- In the dev-setup kit, `project-init` creates the first `CONTEXT.md` and `docs/adr/` (ADR 0001 sets the trade-off format). The `cs-grill-with-docs` agent and command ship only with the claude-skills plugin.
+- In the dev-setup kit, `project-init` creates the first `CONTEXT.md` (glossary), `docs/PRD.md` (requirements) and `docs/adr/` (`docs/adr/README.md` sets the bar and the format). The `cs-grill-with-docs` agent and command ship only with the claude-skills plugin.
 
 ---
 
