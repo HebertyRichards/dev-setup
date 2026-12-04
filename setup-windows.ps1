@@ -81,6 +81,33 @@ function Set-PathEntry([string]$Dir, [switch]$Prepend, [string]$RemoveUnder, [sw
     $key.Close()
 }
 
+# PATH da maquina vazio ou sem as pastas do Windows: sem o System32 nada acha cmd, net, msiexec.
+# Acontece quando um antivirus mata o setup e "desfaz" o que ele gravou no PATH.
+# Devolve so o que falta e mantem o resto como esta.
+function Repair-SystemPath {
+    $defaults = @('%SystemRoot%\system32', '%SystemRoot%', '%SystemRoot%\System32\Wbem',
+        '%SystemRoot%\System32\WindowsPowerShell\v1.0\', '%SystemRoot%\System32\OpenSSH\')
+    $extras = @()   # pecas que ja estao no disco e perderam a entrada no PATH
+    if (Test-Path (Join-Path $env:ProgramFiles 'Git\cmd\git.exe')) { $extras += '%ProgramFiles%\Git\cmd' }
+    foreach ($name in 'NVM_HOME', 'NVM_SYMLINK') {
+        if ([Environment]::GetEnvironmentVariable($name, 'Machine')) { $extras += "%$name%" }
+    }
+    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($EnvKey, $true)
+    $raw = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+    $parts = @($raw -split ';' | Where-Object { $_ })
+    $have = @($parts | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') })
+    $isMissing = { param($d) $have -notcontains [Environment]::ExpandEnvironmentVariables($d).TrimEnd('\') }
+    $missDefaults = @($defaults | Where-Object { & $isMissing $_ })
+    $missExtras = @($extras | Where-Object { & $isMissing $_ })
+    if (-not $missDefaults -and -not $missExtras) { $key.Close(); return }
+    Step 'Consertando o PATH da maquina'
+    if (-not $parts) { Warn 'o PATH da maquina estava VAZIO (um antivirus que bloqueou o setup pode ter desfeito ele)' }
+    Write-Host "Devolvendo ao PATH: $(($missDefaults + $missExtras) -join '; ')"
+    $key.SetValue('Path', (($missDefaults + $parts + $missExtras) -join ';'), [Microsoft.Win32.RegistryValueKind]::ExpandString)
+    $key.Close()
+    Update-SessionEnv
+}
+
 # Avisa o Windows que o ambiente mudou (terminais novos ja pegam o PATH novo)
 function Send-EnvironmentChange {
     if (-not ('DevSetup.Native' -as [type])) {
@@ -571,13 +598,19 @@ function Test-SameTree([string]$A, [string]$B) {
     ((& $list $A) -join "`n") -ceq ((& $list $B) -join "`n")
 }
 
+# Log de tudo o que aparece na tela: se a janela fechar (ou um antivirus matar o setup),
+# o que aconteceu ate ali continua no arquivo
+New-Item -ItemType Directory -Force $Temp | Out-Null
+$LogFile = Join-Path $Temp 'setup.log'
+try { Start-Transcript -Path $LogFile -Force | Out-Null } catch { $LogFile = $null }
+
 try {
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
         [Security.Principal.WindowsBuiltInRole]::Administrator)
     if (-not $admin) { throw 'Rode como administrador (use o setup-windows.bat)' }
+    Repair-SystemPath
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'winget nao encontrado: instale o "App Installer" pela Microsoft Store' }
     if ($NodeMajors -notcontains $NodeDefault) { throw "NodeDefault ($NodeDefault) precisa estar em NodeMajors" }
-    New-Item -ItemType Directory -Force $Temp | Out-Null
 
     Install-Php
     Install-Node
@@ -608,7 +641,9 @@ try {
     if (-not $SkipT3Code) {
         Write-Host '  T3 Code: procure "T3 Code" no menu Iniciar. Faca login no Claude antes: claude auth login'
     }
+    if ($LogFile) { Stop-Transcript | Out-Null }
 } catch {
     Write-Host "`nERRO: $($_.Exception.Message)" -ForegroundColor Red
+    if ($LogFile) { Write-Host "Log completo: $LogFile"; Stop-Transcript | Out-Null }
     exit 1
 }
