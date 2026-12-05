@@ -1,6 +1,6 @@
 ---
 name: project-init
-description: Sets up the agent and product docs of a project in any language - AGENTS.md (real commands with gates, what must never break, what the checks don't prove, definition of done), CLAUDE.md and optionally GEMINI.md that import it, docs/PRD.md (problem, requirements with acceptance criteria, release plan, out of scope, open decisions), CONTEXT.md as the domain glossary, and docs/adr/ for decisions with rejected alternatives - and checks them for generic advice, requirements without a reason or acceptance criteria, broken links, ids cited but not defined, and secrets. Use when the user starts a new site or system, accepts the offer to document a repo that has no AGENTS.md or CLAUDE.md, or asks to document requirements, business rules or architecture decisions, or to record one decision as an ADR. Not for a quick question or a single loose file.
+description: Sets up the agent and product docs of a project in any language - AGENTS.md (real commands with gates, what must never break, what the checks don't prove, definition of done), CLAUDE.md and optionally GEMINI.md that import it, docs/PRD.md (problem, requirements with acceptance criteria, release plan, out of scope, open decisions), CONTEXT.md as the domain glossary, and docs/adr/ for decisions with rejected alternatives - and checks them for generic advice, requirements without a reason or acceptance criteria, broken links, ids cited but not defined, and secrets. Starts a new project with a one-question-at-a-time kickoff grill. Use when the user starts a new site or system, asks to be grilled or interviewed about a new project, accepts the offer to document a repo that has no AGENTS.md or CLAUDE.md, or asks to document requirements, business rules or architecture decisions, or to record one decision as an ADR. Not for a quick question or a single loose file.
 ---
 
 # Project init
@@ -11,7 +11,7 @@ The templates are a base, not a copy: a landing page needs a short PRD and maybe
 
 ## Workflow
 
-1. **Product first (new project):** before any code, ask the user, one question at a time with a recommended answer, for the problem, the users, the rules with their reason, what ships first, and what is out of scope. That fills `docs/PRD.md`. For a vague idea, run `grill-me` first.
+1. **Product first (new project):** before any code, grill the user with [references/kickoff-grill.md](references/kickoff-grill.md): one question at a time with a recommended answer, in the order of its branches (problem, users, tenants, rules, money, personal data, login, first release, design, stack, hosting), writing each decision to its file as it settles, until its stop conditions hold. That fills `docs/PRD.md`. Skip only when the user says the PRD is already decided.
 2. **Scan:** `python scripts/project_docs.py scan <project>` lists the stack, the real commands (package.json, composer.json, pyproject, Makefile...) and the docs that exist. It never opens `.env`.
 3. **Create what is missing:** `python scripts/project_docs.py init <project>` (`--dry-run` first if unsure; `--gemini` when a second agent such as Gemini/Antigravity also works in the repo). It never overwrites. If `CLAUDE.md` or `GEMINI.md` exists without `@AGENTS.md`, ask the user before moving their shared rules to `AGENTS.md`.
 4. **Fill every TODO with the user, one question at a time,** with a recommended answer for each:
@@ -21,6 +21,7 @@ The templates are a base, not a copy: a landing page needs a short PRD and maybe
    - `CLAUDE.md` / `GEMINI.md`: only that agent's scope when there are two agents (who owns which folders, who reviews whose security) and its gate lines. Never copy AGENTS.md into them.
    - `docs/adr/`: decisions already made that meet the bar in `docs/adr/README.md` (contested, expensive or quiet to get wrong, settled) - usually hosting, database, authentication. Create each with `python scripts/project_docs.py adr <project> --title "<decision>"`: it takes the next number, fills [assets/adr.template.md](assets/adr.template.md) and adds the row to the index.
 5. **Check:** `python scripts/project_docs.py check <project>` (`--json` for machine output). Fix every HIGH; remove MEDIUM generic lines instead of rewording them.
+   Then follow the build order at the end of the grill file: design system, pages, backend from the starter, and `hostinger-demo` to link the project to Hostinger.
 6. **Keep it alive:** a changed rule updates its BR in the same change; a new term goes in `CONTEXT.md`; a revisited decision gets `## Amendment (...)` appended to its ADR, never a new ADR and never an edit of the original text. `grill-with-docs` stress-tests a plan against these files.
 
 ## What goes where

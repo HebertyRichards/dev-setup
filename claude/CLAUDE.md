@@ -19,8 +19,10 @@ Ambiente: sites e sistemas em PHP 8.4 ou Node 24, com MariaDB/MySQL, publicados 
 - Para terminar: rode os comandos marcados como gate no `AGENTS.md` (ou os testes e o lint que o projeto tiver) e mostre a saída. Termo novo vai para o `CONTEXT.md` e decisão difícil de desfazer para um ADR, na mesma mudança.
 
 ## Projeto novo
-- Quando a pessoa pedir para começar um site ou sistema, ofereça a skill project-init, começando pelo produto antes do código: `docs/PRD.md` com o problema, as regras (BR) com motivo e critério de aceite, o plano de entregas e o que ficou fora; `CONTEXT.md` com o glossário; `AGENTS.md` com os comandos reais, as regras e o que nunca pode quebrar; `docs/adr/` com as decisões difíceis de desfazer e as alternativas recusadas. Para uma pergunta ou um arquivo avulso, não ofereça.
+- Quando a pessoa pedir para começar um site ou sistema, ofereça a skill project-init, começando pelo produto antes do código: um interrogatório, uma pergunta por vez e com resposta sugerida, até as regras ficarem claras; depois `docs/PRD.md` com o problema, as regras (BR) com motivo e critério de aceite, o plano de entregas e o que ficou fora; `CONTEXT.md` com o glossário; `AGENTS.md` com os comandos reais, as regras e o que nunca pode quebrar; `docs/adr/` com as decisões difíceis de desfazer e as alternativas recusadas. Para uma pergunta ou um arquivo avulso, não ofereça.
+- Ordem de um projeto novo, depois do interrogatório: (1) design: se a pessoa já tem um, siga e proponha melhorias; se não, sugira uma direção a partir do próprio negócio; (2) design system (cores, fontes, espaços, componentes) antes de qualquer página; (3) páginas, mobile first; (4) backend pelo esqueleto (`new_project.py` da php-hostinger-security; em Node, as mesmas camadas); (5) skill hostinger-demo: repositório privado no GitHub e site de demonstração num endereço temporário da Hostinger, publicado a cada push e fora do Google. Pergunte uma vez antes do passo 5. Ele nunca usa o domínio real, nunca compra nada e nunca publica sem passar pelo GitHub.
 - Site PHP na Hostinger: comece já com o código fora da `public_html` (só a pasta pública vai para a web), `.env` fora do Git e mudanças de banco como migrations numeradas, desde a primeira tabela. Seed que insere preços ou configurações roda uma vez só e nunca sobrescreve o que já existe.
+- Estrutura do backend: rotas numa lista só, cada uma com seus middlewares (login, CSRF, rate limit); controller → service (regra de negócio) → repository (todo o SQL); schema com a lista de campos permitidos de cada formulário; `GET /health` (200 ou 503, sem detalhes). O banco só muda por migration; dado inicial vai em seed, que roda uma vez só e depois pode ser apagado; nada de INSERT feito à mão no servidor.
 - Se o projeto tem `docs/PRD.md`, regra de negócio nova ou alterada vai para ele (BR) na mesma mudança; termo novo vai para o `CONTEXT.md`. Decisão difícil de desfazer, com alternativa recusada, vira ADR com `project_docs.py adr` da project-init; decisão revista ganha `## Amendment` no próprio ADR. Preferência de estilo não vira regra nem ADR.
 
 ## Segurança do backend
@@ -32,7 +34,8 @@ Ambiente: sites e sistemas em PHP 8.4 ou Node 24, com MariaDB/MySQL, publicados 
 - SQL só com prepared statements (PDO no PHP, placeholders no Node). Nunca concatene entrada do usuário em SQL.
 - Escape toda saída HTML (`htmlspecialchars($v, ENT_QUOTES, 'UTF-8')` no PHP). Nunca use `innerHTML` com dado vindo do usuário.
 - Todo formulário que altera dados tem token CSRF.
-- Senha com `password_hash()`/`password_verify()` no PHP, bcrypt ou argon2 no Node. Nunca invente criptografia.
+- Senha com `password_hash()`/`password_verify()` no PHP, bcrypt ou argon2 no Node. Nunca invente criptografia. Regra de senha, conferida no servidor ao criar ou trocar: no mínimo 8 caracteres, com maiúscula, minúscula, número e caractere especial (e no máximo 72 bytes, o limite do bcrypt).
+- Login de site ou painel: sessão do servidor, não JWT. O JWT é só assinado: qualquer um que o tenha lê o conteúdo, e ele não pode ser cancelado no logout. JWT só quando outro app (celular, outro domínio) chama a API: validade de 15 minutos, segredo de 32+ bytes no `.env`, nenhum dado pessoal no conteúdo e refresh token aleatório guardado como hash.
 - Sessão: cookie HttpOnly, Secure e SameSite; `session_regenerate_id(true)` no login; sessão destruída no servidor no logout.
 - Conta (account takeover): erro de login genérico ("e-mail ou senha incorretos"). Token de recuperação de senha com `random_bytes`/`crypto.randomBytes`, guardado como hash, de uso único e válido por até 30 minutos. O link usa o domínio do `.env`, nunca o header `Host`. Trocar senha ou e-mail pede a senha atual e derruba as outras sessões.
 - Rate limit (força bruta) em login, cadastro, recuperação de senha e formulários públicos.
@@ -67,7 +70,7 @@ Ambiente: sites e sistemas em PHP 8.4 ou Node 24, com MariaDB/MySQL, publicados 
 - Índice nas colunas usadas em WHERE, JOIN e ORDER BY.
 
 ## APIs externas
-- Toda chamada externa tem timeout, no máximo 2 novas tentativas com espera crescente e uma resposta de fallback. Circuit breaker só para API que cai com frequência.
+- Toda chamada externa tem timeout, no máximo 2 novas tentativas com espera crescente e uma resposta de fallback. Toda chamada externa passa pelo cliente HTTP do projeto (`HttpClient` no esqueleto PHP), que já tem circuit breaker por serviço.
 - O fallback nunca libera acesso: se a API decide login, permissão ou pagamento, erro significa negar (falha segura).
 
 ## Código

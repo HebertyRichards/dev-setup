@@ -33,7 +33,7 @@ Na prática, ele instala estas coisas e já deixa tudo configurado e conversando
 - **Node.js**, para sistemas e sites em JavaScript;
 - **pnpm**, que baixa as "peças" que os projetos usam;
 - **MariaDB**, o banco de dados onde o site guarda as informações;
-- **Claude Code**, o assistente que programa com você no terminal, já com **37 skills** e regras de segurança e design (veja a [seção 9](#9-claude-code-com-skills-prontas));
+- **Claude Code**, o assistente que programa com você no terminal, já com **38 skills** e regras de segurança e design (veja a [seção 9](#9-claude-code-com-skills-prontas));
 - **Python**, que roda as ferramentas dessas skills;
 - **T3 Code**, uma janela para conversar com o Claude Code sem depender do terminal, com os projetos e as conversas numa lista ao lado (veja a [seção 10](#10-t3-code-o-claude-numa-janela-com-projetos-e-conversas)).
 
@@ -56,9 +56,11 @@ Para atualizar depois, há um comando que baixa a versão nova e já aplica no c
 | **pnpm** | O "entregador de peças" do Node. Usamos ele **no lugar do npm** porque é mais rápido e gasta menos disco. | a mais nova (hoje 12.x) |
 | **MariaDB** | O banco de dados: um "arquivo gigante e organizado" onde o site guarda usuários, pedidos etc. É compatível com o MySQL da Hostinger. | a da distro / do winget |
 | **Claude Code** | O assistente de programação que roda no terminal: você pede em português e ele escreve, revisa e explica o código. | a mais nova |
-| **Skills do Claude** | "Manuais de especialista" que o Claude consulta sozinho quando o assunto aparece: segurança, banco de dados, design etc. | 37 skills (lista na seção 9) |
+| **Skills do Claude** | "Manuais de especialista" que o Claude consulta sozinho quando o assunto aparece: segurança, banco de dados, design etc. | 38 skills (lista na seção 9) |
 | **Python** | Roda as pequenas ferramentas que vêm junto com as skills. | 3.14 no Windows / o da distro no Linux |
 | **T3 Code** | Uma "janela de conversa" para o Claude Code, parecida com um app de mensagens: cada projeto tem as suas conversas, e você troca de uma para outra com um clique. Por baixo continua sendo o Claude Code, com as mesmas skills e regras. | a mais nova (hoje 0.1.x, versão inicial) |
+| **GitHub CLI (`gh`)** | Deixa o Claude criar o repositório **privado** do projeto no GitHub e enviar o código, sem você abrir o site do GitHub. | a mais nova |
+| **MCP da Hostinger** | A "ponte" oficial entre o Claude e a sua conta da Hostinger. O setup liga **só a parte de hospedagem**: o Claude cria sites de demonstração e publica a partir do GitHub, mas não consegue comprar nada, mexer em domínio nem em DNS. | 6.11.0 (fixa; sobe com o kit) |
 
 Por que a 24 é o padrão: ela é a versão mais nova que a Hostinger aceita hoje para apps Node. A 26 fica instalada para você testar o futuro.
 
@@ -185,6 +187,7 @@ Se aparecer **ERRO** em vermelho, veja a [seção 12](#12-deu-problema-peça-aju
 | `-ClaudeHome` | `%USERPROFILE%\.claude` | Onde ficam as skills e o `CLAUDE.md`. Use se a conta de administrador for outra pessoa e as skills precisarem ir para o seu usuário |
 | `-RemoveMsiNode` | desligado | Remove o Node antigo sem perguntar |
 | `-SkipT3Code` | desligado | Não instala o T3 Code |
+| `-SkipLogins` | desligado | Não pergunta pelos logins do Claude, do GitHub e da Hostinger |
 
 Para rodar sem nenhuma pergunta (automação), use um PowerShell como admin:
 ```powershell
@@ -242,6 +245,7 @@ NODE_DEFAULT=26 bash setup-linux.sh      # outra versão padrão do Node
 NODE_MAJORS="22 24" bash setup-linux.sh  # instalar só algumas versões
 CLAUDE_HOME=/outra/pasta bash setup-linux.sh  # onde vão as skills (padrão: ~/.claude)
 SKIP_T3CODE=1 bash setup-linux.sh        # não instala o T3 Code
+SKIP_LOGINS=1 bash setup-linux.sh        # não pergunta pelos logins (Claude, GitHub, Hostinger)
 ```
 </details>
 
@@ -316,7 +320,7 @@ Bom saber:
 
 ## 9. Claude Code com skills prontas
 
-**Em resumo:** depois do setup, em **qualquer** pasta de projeto em que você abrir o terminal e digitar `claude`, ele já sabe as regras de segurança, banco de dados e design, e tem 37 skills à mão. Você não precisa chamar nenhuma: o Claude consulta a skill certa quando o assunto aparece. Se quiser forçar, peça pelo nome, por exemplo *"use a skill ship-gate antes de publicar"*.
+**Em resumo:** depois do setup, em **qualquer** pasta de projeto em que você abrir o terminal e digitar `claude`, ele já sabe as regras de segurança, banco de dados e design, e tem 38 skills à mão. Você não precisa chamar nenhuma: o Claude consulta a skill certa quando o assunto aparece. Se quiser forçar, peça pelo nome, por exemplo *"use a skill ship-gate antes de publicar"*.
 
 As skills ficam na sua pasta de usuário (`~/.claude`), e não dentro de cada projeto. Por isso valem para todos os projetos, inclusive os que você ainda vai criar.
 
@@ -328,7 +332,7 @@ Instalar não quer dizer que todas rodam o tempo todo. Uma skill não é um prog
 
 Uma pergunta ou um ajuste pequeno de texto, cor ou CSS não abre skill nenhuma.
 
-**Quanto pesa:** a lista das 37 skills ocupa cerca de 4 mil tokens e as regras cerca de 2 mil. Juntas, são uns 18% do que o Claude já carrega ao abrir. Uma skill aberta acrescenta em média 2 mil tokens, e um arquivo de linguagem do code-reviewer, uns 1,3 mil (só o da linguagem do projeto, e só numa revisão). O que encarece de verdade é o número de passos, porque cada passo relê a conversa inteira. O `/simplify` e os verificadores somam muitos passos, e por isso só rodam no caso certo.
+**Quanto pesa:** a lista das 38 skills ocupa cerca de 4 mil tokens e as regras cerca de 2 mil. Juntas, são uns 18% do que o Claude já carrega ao abrir. Uma skill aberta acrescenta em média 2 mil tokens, e um arquivo de linguagem do code-reviewer, uns 1,3 mil (só o da linguagem do projeto, e só numa revisão). O que encarece de verdade é o número de passos, porque cada passo relê a conversa inteira. O `/simplify` e os verificadores somam muitos passos, e por isso só rodam no caso certo.
 
 ### As regras que valem sempre
 O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no começo de toda conversa. O texto completo está em [`claude/CLAUDE.md`](claude/CLAUDE.md). Resumindo:
@@ -351,10 +355,10 @@ O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no c
 - mensagem de commit no padrão `tipo(área): resumo` (`feat`, `fix`, `docs`, `chore`...), e decisão difícil de desfazer registrada como ADR;
 - antes de publicar: revisão de segurança e a sua aprovação.
 
-### As 37 skills
+### As 38 skills
 | Para quê | Skills |
 |---|---|
-| Começar um projeto | `project-init` (cria e confere `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` opcional, `docs/PRD.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem, acha link quebrado e id de regra ou ADR citado que não existe, e cria cada ADR novo já numerado e no índice com o comando `adr`), `grill-with-docs` (confronta um plano com as regras de negócio e as decisões registradas) |
+| Começar um projeto | `project-init` (começa com um interrogatório, uma pergunta por vez e com resposta sugerida: problema, quem usa, regras, dinheiro, dados pessoais, login, primeira entrega, PHP ou Node e plano da Hostinger; depois cria e confere `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` opcional, `docs/PRD.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem, acha link quebrado e id de regra ou ADR citado que não existe, e cria cada ADR novo já numerado e no índice com o comando `adr`), `grill-with-docs` (confronta um plano com as regras de negócio e as decisões registradas), `hostinger-demo` (cria um site num endereço temporário da sua conta Hostinger pelo MCP oficial, publica o repositório do GitHub a cada push e confere o link no ar: HTTPS, fora do Google, `.env` e `.git` fechados) |
 | O Claude trabalhar com cuidado | `karpathy-coder` (muda só o que foi pedido), `strict-api` (não inventa funções), `minimalist` (reaproveita antes de criar), `zero-hallucination-coder` (roteiro para funcionalidades grandes) |
 | Entender o pedido | `grill-me` (pergunta até ficar claro), `fable-goal` (transforma uma explicação solta num pedido claro) |
 | Segurança | `php-hostinger-security` (PHP seguro na hospedagem compartilhada, com verificador que aponta IDOR, mass assignment, SSRF, open redirect, token previsível, CORS, falta de CSP e de no-store), `secrets-guard` (senhas e chaves fora do Git e do navegador, sem abrir o `.env`), `ship-gate` (checklist antes de publicar), `code-reviewer` (revisão, com regras para PHP), `senior-backend` (APIs, login e proteção; a seção 10 tem as mesmas regras do kit em Node), `security-pen-testing` (auditoria OWASP, com roteiros de teste para cross-tenant, account takeover, cache poisoning e clickjacking), `dependency-auditor` (bibliotecas com falhas, lendo `pnpm-lock.yaml` e `composer.lock`), `skill-security-auditor` (confere skills novas antes de instalar) |
@@ -365,7 +369,7 @@ O setup grava um bloco de regras no `~/.claude/CLAUDE.md`, que o Claude lê no c
 | Histórico e versões | `changelog-generator` (confere se os commits seguem o padrão `feat:`/`fix:`/`docs:`/`chore:`, monta o `CHANGELOG.md` e sugere o número da próxima versão) |
 | Revisão e entrega | `human-gate` (página para você aprovar), `red-green-proof` (prova que o bug foi corrigido), `code-tour` (explica o código), `full-page-screenshot` (print da página inteira), `session-handoff` (resumo para continuar em outra conversa), `write-a-skill` (cria skills e templates seus) |
 
-Cinco delas foram escritas para este kit (`php-hostinger-security`, `mobile-first-design`, `client-site-demos`, `project-init`, `secrets-guard`); as outras são cópias de repositórios públicos, sem os arquivos de teste. De onde vem cada uma e as licenças: [`claude/THIRD_PARTY.md`](claude/THIRD_PARTY.md).
+Seis delas foram escritas para este kit (`php-hostinger-security`, `mobile-first-design`, `client-site-demos`, `project-init`, `secrets-guard`, `hostinger-demo`); as outras são cópias de repositórios públicos, sem os arquivos de teste. De onde vem cada uma e as licenças: [`claude/THIRD_PARTY.md`](claude/THIRD_PARTY.md).
 
 ### Atualizar, personalizar e manter o que é seu
 - **Atualizar:** rode o [comando de atualizar](#atualizar-o-dev-setup-um-comando) (`update-windows.bat` ou `bash update-linux.sh`). Só as skills instaladas por ele e que mudaram são trocadas; arquivos que saíram do kit somem também da sua cópia.
@@ -377,7 +381,7 @@ Cinco delas foram escritas para este kit (`php-hostinger-security`, `mobile-firs
 
 ## 10. T3 Code: o Claude numa janela, com projetos e conversas
 
-**Em resumo:** o T3 Code é o Claude Code com cara de aplicativo de mensagens. Na lateral ficam as conversas, separadas por projeto; no meio, a conversa aberta. Você pede em português do mesmo jeito. Ele usa o mesmo login, as mesmas 37 skills e as mesmas regras, porque quem trabalha por baixo é o próprio Claude Code. É gratuito e de código aberto (licença MIT): você paga só o seu plano do Claude, e o uso conta no mesmo limite do terminal.
+**Em resumo:** o T3 Code é o Claude Code com cara de aplicativo de mensagens. Na lateral ficam as conversas, separadas por projeto; no meio, a conversa aberta. Você pede em português do mesmo jeito. Ele usa o mesmo login, as mesmas 38 skills e as mesmas regras, porque quem trabalha por baixo é o próprio Claude Code. É gratuito e de código aberto (licença MIT): você paga só o seu plano do Claude, e o uso conta no mesmo limite do terminal.
 
 > **Versão inicial.** Os criadores avisam que o projeto está "bem no começo" e que pode ter bugs. Se algo travar, o `claude` no terminal ([seção 9](#9-claude-code-com-skills-prontas)) continua funcionando, com os mesmos projetos.
 
@@ -444,6 +448,19 @@ Para trocar o modo de uma conversa só, use o menu ao lado do modelo, embaixo da
 ---
 
 ## 11. Ligando com a Hostinger
+
+### Projeto novo já ligado à Hostinger (demonstração)
+
+**Em resumo:** você pede *"quero fazer um site institucional para a Clínica Sorriso"* e o Claude cuida do resto, perguntando antes de cada passo importante.
+
+1. **Perguntas**, uma por vez, cada uma com uma resposta sugerida: o problema, quem usa, as regras, dados pessoais, login, o que entra primeiro, o design (se você já tem um, ele segue e sugere melhorias; se não tem, propõe uma direção), PHP ou Node e o plano da Hostinger. Cada decisão já vai para os documentos do projeto.
+2. **Design system** (cores, fontes, espaços) antes de qualquer página; depois as páginas, pensadas primeiro para o celular.
+3. **Backend pronto e testado:** rotas com login, CSRF e limite de tentativas, `/health`, migrations, senha forte (8+ caracteres com maiúscula, minúscula, número e símbolo) e o `.env` fora da parte pública.
+4. **Repositório privado no GitHub e site de demonstração na Hostinger**, num endereço temporário (`algo.hostingersite.com`), fora do Google e com uma faixa "Demonstração". Cada push atualiza a demo. O seu domínio real não é tocado.
+
+Para isso funcionar, o setup instala o GitHub CLI e o MCP da Hostinger e, no fim, pergunta se você quer entrar nas contas (abre o navegador; nenhuma senha passa pelo setup). Falta uma coisa que só dá para fazer no site: no hPanel, conecte sua conta do GitHub uma vez (o primeiro deploy pede).
+
+O que ainda é com você, no hPanel e guiado pelo Claude: num site PHP com banco, criar o banco e o arquivo `.env` (a senha nunca passa pelo chat). O Claude também agenda um cron que aplica as migrations sozinho a cada 5 minutos.
 
 **Em resumo:** o que você testa aqui é o que vai para o ar lá. Para isso dar certo, três detalhes do projeto precisam "conversar" com a Hostinger: o banco, a versão do Node e o pnpm.
 

@@ -7,6 +7,9 @@
 #   - Python (para os scripts das skills) e Claude Code
 #   - Skills e regras do Claude em ~/.claude: valem em qualquer projeto em que voce rodar "claude"
 #   - T3 Code: janela para conversar com o Claude Code (opcional; se falhar, so avisa)
+#   - GitHub CLI e o MCP oficial da Hostinger (so hospedagem): o Claude cria o repositorio privado
+#     do projeto e o site de demonstracao na Hostinger sozinho (skill hostinger-demo)
+#   - Logins do Claude, do GitHub e da Hostinger, pelo navegador, so os que faltam
 #
 # Distros: Ubuntu 22.04/24.04, Debian 11/12/13 (apt) e Fedora, RHEL/AlmaLinux/Rocky 8-10 (dnf).
 #
@@ -17,6 +20,7 @@
 #   NODE_DEFAULT=26 bash setup-linux.sh # outra versao padrao do Node
 #   CLAUDE_HOME=/outra/pasta bash setup-linux.sh  # onde vao as skills (padrao: ~/.claude)
 #   SKIP_T3CODE=1 bash setup-linux.sh   # nao instala o T3 Code
+#   SKIP_LOGINS=1 bash setup-linux.sh   # nao pergunta pelos logins (automacao)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -450,6 +454,78 @@ install_claude() {
     die "falha ao instalar Claude Code/skills"
 }
 
+# --- GitHub CLI, MCP da Hostinger e logins -------------------------------------
+# O Claude cria o repositorio privado do projeto (gh) e o site de demonstracao na Hostinger pelo MCP
+# oficial (@hostinger/mcp), registrado so com a parte de hospedagem: sem compras, dominios nem DNS.
+# Versao fixa (conferida: mantenedor devs_hostinger, sem script de instalacao); sobe quando o kit sobe.
+HOSTINGER_MCP_VERSION="6.11.0"
+
+install_gh() {
+  if command -v gh >/dev/null 2>&1; then echo "GitHub CLI ja instalado: nada a fazer"; return 0; fi
+  install_missing gh || warn "o $PM nao instalou o GitHub CLI; veja https://github.com/cli/cli#installation"
+}
+
+# Ambiente do usuario num shell sem .bashrc: Node padrao do nvm, globais do pnpm e o claude
+USER_ENV='
+export NVM_DIR="$HOME/.nvm"
+if [ -s "$NVM_DIR/nvm.sh" ]; then . "$NVM_DIR/nvm.sh" >/dev/null; nvm use default >/dev/null; fi
+export PNPM_HOME="${PNPM_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/pnpm}"
+export PATH="$PNPM_HOME/bin:$PNPM_HOME:$HOME/.local/bin:$PATH"
+cd "$HOME" || exit 1
+'
+
+HOSTINGER_SCRIPT="$USER_ENV"'
+version="$1"
+command -v pnpm >/dev/null 2>&1 || { echo "pnpm ausente" >&2; exit 1; }
+command -v claude >/dev/null 2>&1 || { echo "Claude Code ausente" >&2; exit 1; }
+# pnpm 12 guarda cada global numa pasta com hash: a versao vem do "pnpm list" (formatos novo e antigo)
+installed="$(pnpm list -g --depth 0 2>/dev/null | grep -oE "@hostinger/mcp[@ ][0-9]+\.[0-9]+\.[0-9]+" | grep -oE "[0-9]+\.[0-9]+\.[0-9]+$" || true)"
+if [ "$installed" = "$version" ]; then
+  echo "@hostinger/mcp $installed ja instalado: nada a fazer"
+else
+  [ -z "$installed" ] || echo "Atualizando @hostinger/mcp $installed -> $version"
+  pnpm add -g "@hostinger/mcp@$version" || exit 1
+fi
+if claude mcp get hostinger-hosting >/dev/null 2>&1; then
+  echo "MCP hostinger-hosting ja registrado no Claude Code"
+else
+  bin="$(command -v hostinger-hosting-mcp)" || { echo "hostinger-hosting-mcp nao ficou no PATH" >&2; exit 1; }
+  claude mcp add --scope user hostinger-hosting "$bin" || exit 1
+  echo "MCP hostinger-hosting registrado para todos os projetos (confira com: claude mcp list)"
+fi
+'
+
+install_hostinger_mcp() {
+  as_user "$HOSTINGER_SCRIPT" "$HOSTINGER_MCP_VERSION" ||
+    warn "MCP da Hostinger nao instalado; tente depois: pnpm add -g @hostinger/mcp@$HOSTINGER_MCP_VERSION"
+}
+
+# Cada login so pergunta se ainda falta. Tudo pelo navegador: nenhuma senha passa pelo setup.
+LOGIN_SCRIPT="$USER_ENV"'
+ask() { printf "%s [S/n] " "$1"; read -r a; case "$a" in "" | [sSyY]*) return 0 ;; *) return 1 ;; esac; }
+if command -v claude >/dev/null 2>&1; then
+  if claude auth status --json 2>/dev/null | grep -q "\"loggedIn\": *true"; then echo "Claude: conta conectada"
+  elif ask "Entrar na sua conta do Claude agora (abre o navegador)?"; then claude auth login || true; fi
+fi
+if command -v gh >/dev/null 2>&1; then
+  if gh auth status >/dev/null 2>&1; then echo "GitHub: conta conectada"
+  elif ask "Entrar no GitHub agora (mostra um codigo e abre o navegador)?"; then
+    gh auth login --web --git-protocol https --hostname github.com && gh auth setup-git || true
+  fi
+fi
+if command -v hostinger-api-mcp >/dev/null 2>&1; then
+  if [ -f "$HOME/.config/hostinger-mcp/credentials.json" ]; then echo "Hostinger: conta conectada"
+  elif ask "Entrar na Hostinger agora (abre o navegador)?"; then hostinger-api-mcp --login || true; fi
+  echo "  Uma vez so, no hPanel: conecte sua conta do GitHub (o primeiro deploy pede)."
+fi
+'
+
+connect_accounts() {
+  if [ "${SKIP_LOGINS:-0}" = 1 ]; then echo "pulado (SKIP_LOGINS=1)"; return 0; fi
+  if [ ! -t 0 ]; then echo "sem terminal interativo: pulado (rode o setup num terminal para entrar nas contas)"; return 0; fi
+  as_user "$LOGIN_SCRIPT" || warn "algum login nao terminou; rode o setup de novo para tentar"
+}
+
 # --- T3 Code (janela para o Claude Code) ---------------------------------------
 # App oficial (github.com/pingdotgg/t3code, MIT); usa o login, as skills e o CLAUDE.md do Claude Code.
 # Ubuntu/Debian: pacote .deb. Fedora/RHEL: AppImage em ~/.local/bin/t3code, do usuario, para o
@@ -568,8 +644,15 @@ log "Claude Code + skills (para o usuario $TARGET_USER)"
 python_check
 install_claude
 
+log "GitHub CLI e MCP da Hostinger (so hospedagem)"
+install_gh
+install_hostinger_mcp
+
 log "T3 Code (janela para conversar com o Claude Code)"
 install_t3code
+
+log "Contas: Claude, GitHub e Hostinger"
+connect_accounts
 
 log "Pronto"
 cat <<EOF
@@ -585,6 +668,8 @@ cat <<EOF
 
   Claude:   abra um terminal novo na pasta de qualquer projeto e digite: claude
             as skills (~/.claude/skills) e as regras (~/.claude/CLAUDE.md) ja vem carregadas
+  Projeto:  peca ao Claude "quero fazer um site para ..."; ele pergunta, cria o projeto,
+            o repositorio privado no GitHub e o site de demonstracao na Hostinger
 EOF
 if command -v t3code >/dev/null 2>&1 || [ -x "$TARGET_HOME/.local/bin/t3code" ]; then
   cat <<EOF

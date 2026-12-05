@@ -24,7 +24,7 @@ Copy these patterns. All of them pass `php_security_scanner.py`, except the bloc
 
 ## Bootstrap: config, errors, database, escaping
 
-`.env` lives one folder above `public_html` (see the Hostinger reference), never inside it.
+`.env` lives one folder above `public_html` (see the Hostinger reference), never inside it. New projects: use `assets/starter` (`scripts/new_project.py`), whose `Env.php` replaces the `parse_ini_file` below. `parse_ini_file` cuts a value at `;` (`DB_PASS=abc;def` becomes `abc`), so in this recipe wrap such values in double quotes.
 
 ```php
 <?php

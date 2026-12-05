@@ -7,6 +7,25 @@ description: Writes and reviews secure PHP backends for sites hosted on Hostinge
 
 The person asking may not read code. The code must be secure as written, and the scanner checks it before you report it as done. Explain results to them plainly, in their language.
 
+## New project: start from the starter
+
+`python scripts/new_project.py <folder> --dry-run`, then without `--dry-run`. It copies [assets/starter](assets/starter) (never overwrites) and writes both `.htaccess` files. What it already brings, tested:
+
+| Piece | Where | Rule it enforces |
+|---|---|---|
+| Routes, each with its middleware | `app/routes.php` | one list to review; `csrf` on every POST, `auth` on private pages, `rate:N,S` on public forms |
+| Controller → Service → Repository | `app/Http/Controllers`, `app/Services`, `app/Repositories` | business rules in services, all SQL in repositories (prepared, named columns) |
+| Schemas | `app/Schemas` | allow-list + validation per form; extra fields are dropped (mass assignment) |
+| Auth | `Services/AuthService.php`, `Middleware/Auth.php` | PHP session (no JWT, see below), generic error, 5 tries per account and 20 per IP in 15 min, `session_version` logs out other devices |
+| Password policy | `Schemas/PasswordPolicy.php` | 8+ chars, upper, lower, digit, special; at most 72 bytes (bcrypt) |
+| External APIs | `Services/HttpClient.php` + `CircuitBreaker.php` | HTTPS, timeouts, 2 retries, breaker per service, null = fallback (deny for access checks) |
+| Health check | `GET /health` | 200 or 503 with `database: ok/fail`, no details |
+| Demo mode | `APP_DEMO` in `.env` (default 1) | noindex meta + `X-Robots-Tag`, `robots.txt` Disallow, demo banner, until set to 0 |
+| Database | `database/migrations`, `database/seeds`, `tools/migrate.php` | numbered migrations once each; seeds once each, then the file may be deleted; first admin by `tools/create-admin.php` (password typed, never in a seed) |
+| Secrets | `.env` in the folder above the repo on Hostinger | `Env.php` reads values whole (`parse_ini_file` cuts at `;`); missing key = app stops |
+
+**Why sessions and not JWT:** a JWT is readable by anyone who holds it (only signed, not encrypted), cannot be revoked before it expires (logout and "log out other devices" stop working) and, kept in `localStorage`, is stolen by any XSS. A session id is random, lives in an HttpOnly cookie and dies on the server at logout. Use a JWT only when another app (mobile, another domain) calls the API: access token of 15 minutes signed with a 32+ byte secret from `.env`, no personal data in the payload, refresh token random and stored as a hash so it can be revoked.
+
 ## Workflow
 
 1. Before writing, open the matching recipe in [references/php-recipes.md](references/php-recipes.md) and reuse that pattern instead of inventing a new one.

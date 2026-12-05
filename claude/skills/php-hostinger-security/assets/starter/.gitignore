@@ -1,0 +1,17 @@
+# Segredos: nunca no Git
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Gerados no servidor ou na máquina
+/storage/logs/*
+!/storage/logs/.gitkeep
+/storage/cache/*
+!/storage/cache/.gitkeep
+/vendor/
+/node_modules/
+/backups/
+*.sql.gz
+*.log

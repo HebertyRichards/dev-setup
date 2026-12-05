@@ -64,12 +64,13 @@ Commit `3ea65dbe`. Licença em [`licenses/unslop-MIT.txt`](licenses/unslop-MIT.t
 
 ## Escritas para este kit
 
-Sem código de terceiros. Os scripts usam só a biblioteca padrão do Python (a secrets-guard usa também o comando `git`).
+Sem código de terceiros. Os scripts usam só a biblioteca padrão do Python (a secrets-guard usa também o comando `git`). A hostinger-demo usa o servidor MCP oficial da Hostinger (`@hostinger/mcp`, licença do próprio pacote), instalado à parte com o comando que a skill mostra.
 
 | Skill | O que faz |
 |---|---|
-| php-hostinger-security | receitas de PHP seguro para hospedagem compartilhada + scanner (SQL injection, XSS, CSRF, segredos, N+1) |
+| php-hostinger-security | receitas de PHP seguro para hospedagem compartilhada + scanner (SQL injection, XSS, CSRF, segredos, N+1) + esqueleto de projeto PHP (`new_project.py`: rotas, middlewares, services, repositories, schemas, `/health`, migrations e seeds de uso único, circuit breaker) |
 | mobile-first-design | regras mobile first e contra a "cara de IA" + verificador de HTML/CSS |
 | client-site-demos | demonstração do site do cliente a partir de um briefing + verificador da demo |
 | project-init | cria e confere `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` e `docs/adr/` em qualquer linguagem; `project_docs.py adr` cria o próximo ADR numerado |
 | secrets-guard | confere com o git se credenciais estão fora do repositório, sem abrir o `.env` |
+| hostinger-demo | liga o projeto novo à Hostinger: repositório privado no GitHub, site de demonstração num endereço temporário pelo MCP oficial (só hospedagem), deploy a cada push, cron de migrations + verificador do link no ar |

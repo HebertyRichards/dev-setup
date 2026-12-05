@@ -1,0 +1,21 @@
+/* Base do celular primeiro; telas maiores com min-width. As cores, fontes e espaços (tokens) vêm do
+   design system do projeto: troque os valores abaixo pelos dele antes de criar as páginas. */
+:root {
+  --color-bg: #ffffff;
+  --color-text: #1d1d1f;
+  --color-primary: #1f4fd6;
+  --color-error: #b3261e;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --space: 1rem;
+  --radius: 8px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-body); color: var(--color-text); background: var(--color-bg); line-height: 1.5; }
+.container { padding: var(--space); max-width: 70rem; margin-inline: auto; }
+.demo-banner { margin: 0; padding: .5rem 1rem; background: #fff3cd; color: #3d2e00; font-size: .875rem; text-align: center; }
+.form { display: grid; gap: .5rem; max-width: 24rem; }
+input, button { font: inherit; font-size: 1rem; min-height: 48px; padding: .5rem .75rem; border-radius: var(--radius); }
+input { border: 1px solid #8a8a8e; }
+button { border: 0; background: var(--color-primary); color: #fff; cursor: pointer; }
+.alert, .field-error { color: var(--color-error); margin: 0; }
+@media (min-width: 48rem) { .container { padding: calc(var(--space) * 2); } }

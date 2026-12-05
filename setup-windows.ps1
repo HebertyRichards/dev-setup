@@ -8,6 +8,9 @@
     - Skills e regras do Claude em ~\.claude: valem em qualquer projeto em que voce rodar "claude"
     - T3 Code: janela para conversar com o Claude Code, com projetos e conversas na lateral
       (opcional; -SkipT3Code pula. Se falhar, so avisa: o resto ja esta pronto)
+    - Git, GitHub CLI e o MCP oficial da Hostinger (so hospedagem): o Claude cria o repositorio
+      privado do projeto e o site de demonstracao na Hostinger sozinho (skill hostinger-demo)
+    - Logins do Claude, do GitHub e da Hostinger, pelo navegador, so os que faltam (-SkipLogins pula)
 
   Cada etapa confere antes: se a pessoa ja tem a peca na versao certa (mesmo instalada por
   outro meio, como XAMPP), nao instala nem muda nada. So instala o que falta ou esta velho.
@@ -27,7 +30,8 @@ param(
     [string]$PhpRoot = 'C:\php',
     [string]$ClaudeHome = (Join-Path $env:USERPROFILE '.claude'),
     [switch]$RemoveMsiNode,
-    [switch]$SkipT3Code
+    [switch]$SkipT3Code,
+    [switch]$SkipLogins
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,6 +43,9 @@ $PhpMinFixed = @{ '8.2' = '8.2.35'; '8.3' = '8.3.36'; '8.4' = '8.4.27'; '8.5' = 
 # Banco ja instalado so serve a partir das linhas com suporte em out/2026 (LTS)
 $DbMin = @{ MariaDB = [version]'10.11'; MySQL = [version]'8.4' }
 $PythonMin = [version]'3.10'
+# MCP oficial da Hostinger: versao fixa (conferida: mantenedor devs_hostinger, sem script de instalacao).
+# Sobe quando o kit sobe; o update-windows.bat aplica.
+$HostingerMcpVersion = '6.11.0'
 $EnvKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
 $Temp = Join-Path $env:TEMP 'dev-setup'
 $Web = New-Object Net.WebClient
@@ -528,6 +535,113 @@ function Install-T3Code {
     }
 }
 
+# Roda um programa de linha de comando sem que o que ele escreve no stderr vire erro do PowerShell 5.1
+# (com 'Stop'). Devolve o codigo de saida; -Quiet esconde a saida.
+function Invoke-Native([string]$Exe, [string[]]$Arguments, [switch]$Quiet) {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        if ($Quiet) { & $Exe @Arguments *> $null } else { & $Exe @Arguments | Out-Host }
+    } finally { $ErrorActionPreference = $old }
+    $LASTEXITCODE
+}
+
+# O mesmo, devolvendo o texto da saida (stderr descartado)
+function Get-NativeOutput([string]$Exe, [string[]]$Arguments) {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $Exe @Arguments 2>$null | Out-String } finally { $ErrorActionPreference = $old }
+}
+
+# Git e GitHub CLI: o Claude cria o repositorio privado do projeto e envia o codigo (skill hostinger-demo)
+function Install-GitTools {
+    Step 'Git e GitHub CLI (repositorio dos projetos no GitHub)'
+    if (Get-Command git.exe -ErrorAction SilentlyContinue) { Write-Host 'Git ja instalado' } else { Install-WingetPackage 'Git.Git' }
+    if (Get-Command gh.exe -ErrorAction SilentlyContinue) { Write-Host 'GitHub CLI ja instalado' } else { Install-WingetPackage 'GitHub.cli' }
+    Update-SessionEnv
+}
+
+# MCP oficial da Hostinger (@hostinger/mcp), registrado so com a parte de hospedagem: o Claude cria
+# sites e publica a partir do GitHub, mas nao alcanca compras, dominios nem DNS. Registrado com o
+# node.exe do nvm e o caminho do hosting.js (como o README da Hostinger recomenda), para nao depender
+# de qual "node" vem primeiro no PATH. Peca opcional: se falhar, so avisa.
+function Get-HostingerMcpInstall([string]$Pnpm) {
+    try {
+        $list = Get-NativeOutput $Pnpm @('list', '-g', '--json', '--depth', '0') | ConvertFrom-Json
+        foreach ($entry in @($list)) {
+            $dep = $entry.dependencies.'@hostinger/mcp'
+            if ($dep) { return [pscustomobject]@{ Version = $dep.version; Path = ([string]$dep.path).Replace('\\?\', '') } }
+        }
+    } catch { }
+    $null
+}
+
+function Install-HostingerMcp {
+    Step "MCP da Hostinger (@hostinger/mcp $HostingerMcpVersion, so hospedagem)"
+    $pnpm = Get-Command pnpm.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    $claude = Get-Command claude.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    $node = if ($env:NVM_SYMLINK) { Join-Path $env:NVM_SYMLINK 'node.exe' } else { '' }
+    if (-not $pnpm -or -not $claude -or -not (Test-Path $node)) {
+        Warn 'pnpm, Claude Code ou o Node do nvm ausente: MCP da Hostinger nao instalado'; return
+    }
+    $mcp = Get-HostingerMcpInstall $pnpm.Source
+    if ($mcp -and $mcp.Version -eq $HostingerMcpVersion) {
+        Write-Host "@hostinger/mcp $($mcp.Version) ja instalado: nada a fazer"
+    } else {
+        if ($mcp) { Write-Host "Atualizando @hostinger/mcp $($mcp.Version) -> $HostingerMcpVersion" }
+        $code = Invoke-Native $pnpm.Source @('add', '-g', "@hostinger/mcp@$HostingerMcpVersion")
+        $mcp = Get-HostingerMcpInstall $pnpm.Source
+        if ($code -ne 0 -or -not $mcp) { Warn "@hostinger/mcp nao foi instalado (codigo $code). Tente depois: pnpm add -g @hostinger/mcp@$HostingerMcpVersion"; return }
+    }
+    $server = Join-Path $mcp.Path 'src\servers\hosting.js'
+    if (-not (Test-Path $server)) { Warn "Nao achei $server"; return }
+    # Ja registrado com este caminho? Nao mexe. Caminho velho (versao anterior)? Registra de novo.
+    $current = Get-NativeOutput $claude.Source @('mcp', 'get', 'hostinger-hosting')
+    if ($current -and $current.Contains($server)) { Write-Host 'MCP hostinger-hosting ja registrado no Claude Code'; return }
+    if ($current -match 'hostinger-hosting') { Invoke-Native $claude.Source @('mcp', 'remove', '--scope', 'user', 'hostinger-hosting') -Quiet | Out-Null }
+    $code = Invoke-Native $claude.Source @('mcp', 'add', '--scope', 'user', 'hostinger-hosting', $node, $server)
+    if ($code -ne 0) { Warn "MCP da Hostinger nao foi registrado no Claude Code (codigo $code)"; return }
+    Write-Host 'MCP hostinger-hosting registrado para todos os projetos (confira com: claude mcp list)'
+}
+
+function Confirm-Step([string]$Question) {
+    $answer = Read-Host "$Question [S/n]"
+    return ($answer -eq '' -or $answer -match '^[sSyY]')
+}
+
+# Logins que o Claude usa sozinho depois: Claude, GitHub e Hostinger. Cada um so pergunta se ainda
+# falta. Tudo pelo navegador: nenhuma senha passa pelo setup nem fica em arquivo do projeto.
+function Connect-Accounts {
+    Step 'Contas: Claude, GitHub e Hostinger'
+    if ($SkipLogins) { Write-Host 'Pulado (-SkipLogins)'; return }
+
+    $claude = Get-Command claude.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($claude) {
+        $loggedIn = try { (Get-NativeOutput $claude.Source @('auth', 'status', '--json') | ConvertFrom-Json).loggedIn } catch { $false }
+        if ($loggedIn) { Write-Host 'Claude: conta conectada' }
+        elseif (Confirm-Step 'Entrar na sua conta do Claude agora (abre o navegador)?') { Invoke-Native $claude.Source @('auth', 'login') | Out-Null }
+    }
+
+    $gh = Get-Command gh.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($gh) {
+        if ((Invoke-Native $gh.Source @('auth', 'status') -Quiet) -eq 0) { Write-Host 'GitHub: conta conectada' }
+        elseif (Confirm-Step 'Entrar no GitHub agora (mostra um codigo e abre o navegador)?') {
+            if ((Invoke-Native $gh.Source @('auth', 'login', '--web', '--git-protocol', 'https', '--hostname', 'github.com')) -eq 0) {
+                Invoke-Native $gh.Source @('auth', 'setup-git') -Quiet | Out-Null   # o git push usa o login do gh
+            }
+        }
+    }
+
+    if (Get-Command hostinger-api-mcp -ErrorAction SilentlyContinue) {
+        $credentials = Join-Path $env:APPDATA 'hostinger-mcp\credentials.json'
+        if (Test-Path $credentials) { Write-Host 'Hostinger: conta conectada' }
+        elseif (Confirm-Step 'Entrar na Hostinger agora (abre o navegador)?') {
+            Invoke-Native "$env:SystemRoot\System32\cmd.exe" @('/c', 'hostinger-api-mcp', '--login') | Out-Null
+        }
+        Write-Host '  Uma vez so, no hPanel: conecte sua conta do GitHub (o primeiro deploy pede).'
+    }
+}
+
 # Copia as skills do kit para $ClaudeHome\skills (valem em qualquer projeto) e grava o
 # bloco de regras no CLAUDE.md global. Nunca mexe em skill do usuario nem fora do bloco.
 function Install-ClaudeKit {
@@ -619,12 +733,20 @@ try {
     Install-Python
     Install-ClaudeCode
     Install-ClaudeKit
+    Install-GitTools
+    Install-HostingerMcp
     Install-T3Code
+    Connect-Accounts
 
     Send-EnvironmentChange
     Update-SessionEnv
     $others = @(Get-Command php.exe -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -ne $script:PhpExe })
     foreach ($o in $others) { Warn "Outro php.exe no PATH: $($o.Source) (pode ser vulneravel; remova se nao usar)" }
+    # Um node.exe quebrado antes do nvm no PATH (ex.: runtime do pnpm apagado) derruba tudo que usa "node"
+    $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($nodeCmd -and (Invoke-Native $nodeCmd.Source @('-v') -Quiet) -ne 0) {
+        Warn "O comando node nao funciona: $($nodeCmd.Source) vem antes do Node do nvm no PATH e esta quebrado. Apague esse arquivo e abra um terminal novo."
+    }
 
     Step 'Pronto'
     Write-Host '  Abra um terminal NOVO para o PATH atualizado valer.'
@@ -638,6 +760,8 @@ try {
     Write-Host "    mariadb -u root -p -e `"CREATE DATABASE app; CREATE USER 'app'@'localhost' IDENTIFIED BY 'troque-isto'; GRANT ALL ON app.* TO 'app'@'localhost';`""
     Write-Host '  Claude:  abra o terminal na pasta de qualquer projeto e digite claude'
     Write-Host "           as skills ($ClaudeHome\skills) e as regras ($ClaudeHome\CLAUDE.md) ja vem carregadas"
+    Write-Host '  Projeto novo: peca ao Claude "quero fazer um site para ..."; ele pergunta, cria o projeto,'
+    Write-Host '           o repositorio privado no GitHub e o site de demonstracao na Hostinger'
     if (-not $SkipT3Code) {
         Write-Host '  T3 Code: procure "T3 Code" no menu Iniciar. Faca login no Claude antes: claude auth login'
     }
