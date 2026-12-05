@@ -632,11 +632,17 @@ function Connect-Accounts {
         }
     }
 
-    if (Get-Command hostinger-api-mcp -ErrorAction SilentlyContinue) {
+    # Login pelo node.exe do nvm e o all.js, como o registro do MCP: o atalho hostinger-api-mcp do pnpm
+    # usa o node.exe da pasta do pnpm quando ele existe, e esse arquivo pode estar quebrado.
+    $pnpm = Get-Command pnpm.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    $mcp = if ($pnpm) { Get-HostingerMcpInstall $pnpm.Source } else { $null }
+    $node = if ($env:NVM_SYMLINK) { Join-Path $env:NVM_SYMLINK 'node.exe' } else { '' }
+    if ($mcp -and (Test-Path $node)) {
         $credentials = Join-Path $env:APPDATA 'hostinger-mcp\credentials.json'
         if (Test-Path $credentials) { Write-Host 'Hostinger: conta conectada' }
         elseif (Confirm-Step 'Entrar na Hostinger agora (abre o navegador)?') {
-            Invoke-Native "$env:SystemRoot\System32\cmd.exe" @('/c', 'hostinger-api-mcp', '--login') | Out-Null
+            $code = Invoke-Native $node @((Join-Path $mcp.Path 'src\servers\all.js'), '--login')
+            if ($code -ne 0 -or -not (Test-Path $credentials)) { Warn "Login na Hostinger nao concluido (codigo $code). Rode o update de novo para tentar." }
         }
         Write-Host '  Uma vez so, no hPanel: conecte sua conta do GitHub (o primeiro deploy pede).'
     }
@@ -742,10 +748,12 @@ try {
     Update-SessionEnv
     $others = @(Get-Command php.exe -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -ne $script:PhpExe })
     foreach ($o in $others) { Warn "Outro php.exe no PATH: $($o.Source) (pode ser vulneravel; remova se nao usar)" }
-    # Um node.exe quebrado antes do nvm no PATH (ex.: runtime do pnpm apagado) derruba tudo que usa "node"
-    $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($nodeCmd -and (Invoke-Native $nodeCmd.Source @('-v') -Quiet) -ne 0) {
-        Warn "O comando node nao funciona: $($nodeCmd.Source) vem antes do Node do nvm no PATH e esta quebrado. Apague esse arquivo e abra um terminal novo."
+    # Um node.exe quebrado no PATH (ex.: runtime do pnpm apagado). Mesmo atras do nvm ele atrapalha:
+    # os atalhos de pacotes globais do pnpm usam o node.exe da pasta deles quando ele existe.
+    foreach ($nodeCmd in @(Get-Command node.exe -All -ErrorAction SilentlyContinue)) {
+        if ((Invoke-Native $nodeCmd.Source @('-v') -Quiet) -ne 0) {
+            Warn "node.exe quebrado: $($nodeCmd.Source). Apague esse arquivo e abra um terminal novo."
+        }
     }
 
     Step 'Pronto'
