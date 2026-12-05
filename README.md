@@ -458,7 +458,7 @@ Para trocar o modo de uma conversa só, use o menu ao lado do modelo, embaixo da
 3. **Backend pronto e testado:** rotas com login, CSRF e limite de tentativas, `/health`, migrations, senha forte (8+ caracteres com maiúscula, minúscula, número e símbolo) e o `.env` fora da parte pública.
 4. **Repositório privado no GitHub e site de demonstração na Hostinger**, num endereço temporário (`algo.hostingersite.com`), fora do Google e com uma faixa "Demonstração". Cada push atualiza a demo. O seu domínio real não é tocado.
 
-Para isso funcionar, o setup instala o GitHub CLI e o MCP da Hostinger e, no fim, pergunta se você quer entrar nas contas (abre o navegador; nenhuma senha passa pelo setup). Falta uma coisa que só dá para fazer no site: no hPanel, conecte sua conta do GitHub uma vez (o primeiro deploy pede).
+Para isso funcionar, o setup instala o GitHub CLI e o MCP da Hostinger e, no fim, pergunta se você quer entrar nas contas (abre o navegador; nenhuma senha passa pelo setup). Falta uma coisa que só dá para fazer no site: no hPanel (**Sites → Gerenciar → Avançado → Git**), conecte uma vez a **organização** do GitHub onde ficam os projetos e marque **All repositories**. O Claude cria cada repositório nessa organização, e a Hostinger só enxerga os repositórios da conta conectada. Com **All repositories**, todo projeto novo publica sem precisar liberar o repositório à mão. Ao entrar no GitHub pelo setup, clique em **Grant** ao lado da organização.
 
 O que ainda é com você, no hPanel e guiado pelo Claude: num site PHP com banco, criar o banco e o arquivo `.env` (a senha nunca passa pelo chat). O Claude também agenda um cron que aplica as migrations sozinho a cada 5 minutos.
 

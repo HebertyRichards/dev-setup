@@ -626,6 +626,7 @@ function Connect-Accounts {
     if ($gh) {
         if ((Invoke-Native $gh.Source @('auth', 'status') -Quiet) -eq 0) { Write-Host 'GitHub: conta conectada' }
         elseif (Confirm-Step 'Entrar no GitHub agora (mostra um codigo e abre o navegador)?') {
+            Write-Host '  Na tela de autorizacao, clique em Grant ao lado da organizacao dos projetos.'
             if ((Invoke-Native $gh.Source @('auth', 'login', '--web', '--git-protocol', 'https', '--hostname', 'github.com')) -eq 0) {
                 Invoke-Native $gh.Source @('auth', 'setup-git') -Quiet | Out-Null   # o git push usa o login do gh
             }
@@ -638,13 +639,15 @@ function Connect-Accounts {
     $mcp = if ($pnpm) { Get-HostingerMcpInstall $pnpm.Source } else { $null }
     $node = if ($env:NVM_SYMLINK) { Join-Path $env:NVM_SYMLINK 'node.exe' } else { '' }
     if ($mcp -and (Test-Path $node)) {
+        # Conectado = arquivo com refresh_token (depois do --logout sobra so o client_id). Nada e impresso.
         $credentials = Join-Path $env:APPDATA 'hostinger-mcp\credentials.json'
-        if (Test-Path $credentials) { Write-Host 'Hostinger: conta conectada' }
+        $hasToken = { try { [bool](Get-Content $credentials -Raw -ErrorAction Stop | ConvertFrom-Json).refresh_token } catch { $false } }
+        if (& $hasToken) { Write-Host 'Hostinger: conta conectada' }
         elseif (Confirm-Step 'Entrar na Hostinger agora (abre o navegador)?') {
             $code = Invoke-Native $node @((Join-Path $mcp.Path 'src\servers\all.js'), '--login')
-            if ($code -ne 0 -or -not (Test-Path $credentials)) { Warn "Login na Hostinger nao concluido (codigo $code). Rode o update de novo para tentar." }
+            if ($code -ne 0 -or -not (& $hasToken)) { Warn "Login na Hostinger nao concluido (codigo $code). Rode o update de novo para tentar." }
         }
-        Write-Host '  Uma vez so, no hPanel: conecte sua conta do GitHub (o primeiro deploy pede).'
+        Write-Host '  Uma vez so, no hPanel (Sites, Gerenciar, Avancado, Git): conecte a organizacao do GitHub dos projetos e marque All repositories.'
     }
 }
 

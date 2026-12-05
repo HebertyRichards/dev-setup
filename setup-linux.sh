@@ -510,13 +510,15 @@ fi
 if command -v gh >/dev/null 2>&1; then
   if gh auth status >/dev/null 2>&1; then echo "GitHub: conta conectada"
   elif ask "Entrar no GitHub agora (mostra um codigo e abre o navegador)?"; then
+    echo "  Na tela de autorizacao, clique em Grant ao lado da organizacao dos projetos."
     gh auth login --web --git-protocol https --hostname github.com && gh auth setup-git || true
   fi
 fi
 if command -v hostinger-api-mcp >/dev/null 2>&1; then
-  if [ -f "$HOME/.config/hostinger-mcp/credentials.json" ]; then echo "Hostinger: conta conectada"
+  # conectado = arquivo com refresh_token (depois do --logout sobra so o client_id)
+  if grep -q refresh_token "$HOME/.config/hostinger-mcp/credentials.json" 2>/dev/null; then echo "Hostinger: conta conectada"
   elif ask "Entrar na Hostinger agora (abre o navegador)?"; then hostinger-api-mcp --login || true; fi
-  echo "  Uma vez so, no hPanel: conecte sua conta do GitHub (o primeiro deploy pede)."
+  echo "  Uma vez so, no hPanel (Sites, Gerenciar, Avancado, Git): conecte a organizacao do GitHub dos projetos e marque All repositories."
 fi
 '
 
