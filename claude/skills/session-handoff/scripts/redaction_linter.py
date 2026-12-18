@@ -250,8 +250,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.sample:
         fixture = (
             "# Sample handoff\n"
-            "API key: AKIAIOSFODNN7EXAMPLE\n"
-            "Token: ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+            "API key: AKIAIOSFODNN7EXAMPLE\n"  # secrets-ok
+            "Token: ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"  # secrets-ok
             "PASSWORD=hunter2supersecret\n"
             "Contact: jane.doe@example.com\n"
             "URL: https://api.example.com/v1/data?token=abcdef1234567890\n"

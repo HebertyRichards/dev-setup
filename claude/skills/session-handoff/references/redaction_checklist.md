@@ -8,7 +8,7 @@ The `redaction_linter.py` script automates the regex-catchable patterns. This do
 
 | Pattern | Example | Severity |
 |---|---|---|
-| AWS access key | `AKIAIOSFODNN7EXAMPLE` | high |
+| AWS access key | `AKIAIOSFODNN7EXAMPLE` | high | <!-- secrets-ok -->
 | AWS secret key assignment | `aws_secret_access_key=...` | high |
 | GitHub token | `ghp_...`, `gho_...`, `ghs_...`, `ghr_...` | high |
 | OpenAI key | `sk-...` | high |
@@ -16,7 +16,7 @@ The `redaction_linter.py` script automates the regex-catchable patterns. This do
 | Slack token | `xoxb-...`, `xoxp-...`, etc. | high |
 | Google API key | `AIza...` | high |
 | Stripe key | `sk_live_...`, `pk_test_...` | high |
-| Private key block | `-----BEGIN RSA PRIVATE KEY-----` | high |
+| Private key block | `-----BEGIN RSA PRIVATE KEY-----` | high | <!-- secrets-ok -->
 | JWT | `eyJ...` three-part | high |
 | Env-style secret assignment | `PASSWORD=hunter2` | high |
 | DB connection string with creds | `postgres://user:pw@host/db` | high |
