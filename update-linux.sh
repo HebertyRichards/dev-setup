@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Atualiza o dev-setup: baixa a versao nova do repositorio (git pull) e roda o setup de novo.
-# O setup confere cada peca e so muda o que o kit novo pede (skills e regras do Claude,
-# versoes minimas, pecas novas). O que ja esta em dia fica como esta.
+# Atualiza o dev-setup: git pull e roda o setup de novo (ele so muda o que o kit novo pede).
 #
 # Uso (as mesmas variaveis do setup-linux.sh valem aqui):
 #   bash update-linux.sh

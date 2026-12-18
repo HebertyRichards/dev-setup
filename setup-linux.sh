@@ -1,16 +1,5 @@
 #!/usr/bin/env bash
-# Ambiente de desenvolvimento (espelho da Hostinger):
-#   - PHP sem CVE-2026-109618/109619 (minimos: 8.2.35, 8.3.36, 8.4.27, 8.5.12) + Composer
-#   - Node.js 22, 24 e 26 via nvm (padrao 24, a maior versao que a Hostinger lista para apps Node)
-#   - pnpm standalone no lugar do npm (vale para todas as versoes do Node)
-#   - MariaDB (compativel com o MySQL da Hostinger), so escutando em 127.0.0.1
-#   - Python (para os scripts das skills) e Claude Code
-#   - Skills e regras do Claude em ~/.claude: valem em qualquer projeto em que voce rodar "claude"
-#   - T3 Code: janela para conversar com o Claude Code (opcional; se falhar, so avisa)
-#   - GitHub CLI e o MCP oficial da Hostinger (so hospedagem): o Claude cria o repositorio privado
-#     do projeto e o site de demonstracao na Hostinger sozinho (skill hostinger-demo)
-#   - Logins do Claude, do GitHub e da Hostinger, pelo navegador, so os que faltam
-#
+# Ambiente de desenvolvimento espelhando a Hostinger (o que ele instala: README, secao 2).
 # Distros: Ubuntu 22.04/24.04, Debian 11/12/13 (apt) e Fedora, RHEL/AlmaLinux/Rocky 8-10 (dnf).
 #
 # Uso:
@@ -51,7 +40,6 @@ else
   die "rode como root ou instale sudo/doas"
 fi
 
-# Dono do nvm/Node: quem chamou o sudo/doas, ou o usuario atual
 TARGET_USER="${SUDO_USER:-${DOAS_USER:-$(id -un)}}"
 TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
 TARGET_SHELL="$(getent passwd "$TARGET_USER" | cut -d: -f7)"
@@ -91,7 +79,6 @@ pkg_installed() {
   if [ "$PM" = apt ]; then dpkg -s "$1" >/dev/null 2>&1; else rpm -q --whatprovides "$1" >/dev/null 2>&1; fi
 }
 
-# Instala so os pacotes que faltam: os que ja existem nao sao reinstalados nem atualizados
 install_missing() {
   local p missing=()
   for p in "$@"; do pkg_installed "$p" || missing+=("$p"); done
@@ -168,16 +155,14 @@ install_php_dnf() {
   $SUDO dnf install -y php-cli php-common php-mysqlnd php-pdo php-mbstring php-xml php-gd php-intl php-bcmath php-pecl-zip
 }
 
-# Versao de um php (vazio se nao existir). Algumas distros poem sufixo: 8.4.27-1ubuntu...
+# Algumas distros poem sufixo na versao: 8.4.27-1ubuntu...
 php_version() { "${1:-php}" -r 'echo PHP_VERSION;' 2>/dev/null || true; }
 
-# Versao certa = ramo pedido e patch >= primeira versao corrigida desse ramo
 php_ok() {
   [[ "$1" =~ ^([0-9]+\.[0-9]+)\.([0-9]+) ]] || return 1
   [ "${BASH_REMATCH[1]}" = "$PHP_BRANCH" ] && [ "${BASH_REMATCH[2]}" -ge "$(php_min_patch "$PHP_BRANCH")" ]
 }
 
-# Ja tem o PHP certo? Nao instala nada. Senao, instala o ramo pedido.
 ensure_php() {
   local v
   v="$(php_version)"
@@ -321,7 +306,6 @@ if [ ! -s "$NVM_DIR/nvm.sh" ]; then
   curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/${nvm_version}/install.sh" | bash || exit 1
 fi
 . "$NVM_DIR/nvm.sh"
-# So instala as linhas que ainda nao tem nenhuma versao; as que ja existem ficam como estao
 for major in "$@"; do
   if [ "$(nvm version "$major")" = "N/A" ]; then
     nvm install "$major" || exit 1
@@ -334,9 +318,8 @@ nvm use default >/dev/null || exit 1
 echo "Node padrao: $(node -v)"
 nvm ls --no-colors --no-alias
 
-# pnpm standalone no lugar do npm: nao depende da versao ativa do nvm (o Node 26 nem traz
-# Corepack) e os globais dele ficam em PNPM_HOME, valendo para todas as versoes do Node.
-# O instalador oficial confere a assinatura e roda "pnpm setup" (PNPM_HOME no .bashrc/.zshrc).
+# pnpm standalone: nao depende do Node ativo no nvm (o 26 nem traz Corepack) e os globais
+# ficam em PNPM_HOME. O instalador oficial confere a assinatura e roda "pnpm setup".
 find_pnpm() {  # pnpm 11+ fica em PNPM_HOME/bin; versoes antigas, direto em PNPM_HOME
   for d in "${PNPM_HOME:-}" "${XDG_DATA_HOME:-$HOME/.local/share}/pnpm" "$HOME/.pnpm"; do
     [ -n "$d" ] || continue
@@ -371,7 +354,7 @@ set -eu
 kit="$1"; claude_home="$2"; marker=.dev-setup
 cd "$HOME" || exit 1
 
-# Ja tem Claude Code? Nao reinstala: ele se atualiza sozinho
+# Nao reinstala: o Claude Code se atualiza sozinho
 if command -v claude >/dev/null 2>&1 || [ -x "$HOME/.local/bin/claude" ]; then
   claude_bin="$(command -v claude || echo "$HOME/.local/bin/claude")"
   echo "Claude Code $("$claude_bin" --version) ja instalado em $claude_bin: nada a fazer"
@@ -399,8 +382,7 @@ for src in "$kit"/skills/*/; do
       echo "AVISO: ja existe uma skill sua chamada '$name'; mantive a sua" >&2
       continue
     fi
-    # Ja esta na versao do kit? Nao mexe
-    # (ignora o marcador e o cache do Python, que aparece quando o Claude roda os scripts)
+    # Compara ignorando o marcador e o __pycache__ (criado quando o Claude roda os scripts)
     if command -v diff >/dev/null 2>&1 &&
        diff -rq --exclude="$marker" --exclude=__pycache__ --exclude="*.pyc" "$src" "$dest" >/dev/null 2>&1; then
       same=$((same + 1)); continue
@@ -455,8 +437,7 @@ install_claude() {
 }
 
 # --- GitHub CLI, MCP da Hostinger e logins -------------------------------------
-# O Claude cria o repositorio privado do projeto (gh) e o site de demonstracao na Hostinger pelo MCP
-# oficial (@hostinger/mcp), registrado so com a parte de hospedagem: sem compras, dominios nem DNS.
+# MCP oficial (@hostinger/mcp) registrado so com a parte de hospedagem: sem compras, dominios nem DNS.
 # Versao fixa (conferida: mantenedor devs_hostinger, sem script de instalacao); sobe quando o kit sobe.
 HOSTINGER_MCP_VERSION="6.11.0"
 
@@ -544,9 +525,8 @@ with open(sys.argv[1], "rb") as f:
 print(base64.b64encode(h.digest()).decode())' "$1"
 }
 
-# Estatisticas de uso do T3 Code desligadas. O app le a variavel abrindo o shell do usuario
-# com "-ilc", por isso ela vai no ~/.bashrc (ou ~/.zshrc). So grava se a variavel ainda nao
-# aparece no arquivo, entao quem trocar para true nao perde a escolha ao rodar de novo.
+# Telemetria do T3 Code desligada. O app le a variavel pelo shell do usuario ("-ilc"), por isso
+# vai no ~/.bashrc/.zshrc; so grava se ainda nao existe, para respeitar quem mudou para true.
 t3code_telemetry_off() {
   local rc
   case "$TARGET_SHELL" in

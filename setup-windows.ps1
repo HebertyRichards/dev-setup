@@ -1,26 +1,13 @@
 <#
-  Ambiente de desenvolvimento no Windows (espelho da Hostinger):
-    - PHP sem CVE-2026-109618/109619 (minimos: 8.2.35, 8.3.36, 8.4.27, 8.5.12) + Composer
-    - Node.js 22, 24 e 26 via nvm-windows (padrao 24, a maior versao que a Hostinger lista para apps Node)
-    - pnpm standalone no lugar do npm (vale para todas as versoes do Node)
-    - MariaDB (compativel com o MySQL da Hostinger), so escutando em 127.0.0.1
-    - Python (para os scripts das skills) e Claude Code
-    - Skills e regras do Claude em ~\.claude: valem em qualquer projeto em que voce rodar "claude"
-    - T3 Code: janela para conversar com o Claude Code, com projetos e conversas na lateral
-      (opcional; -SkipT3Code pula. Se falhar, so avisa: o resto ja esta pronto)
-    - Git, GitHub CLI e o MCP oficial da Hostinger (so hospedagem): o Claude cria o repositorio
-      privado do projeto e o site de demonstracao na Hostinger sozinho (skill hostinger-demo)
-    - Logins do Claude, do GitHub e da Hostinger, pelo navegador, so os que faltam (-SkipLogins pula)
-
-  Cada etapa confere antes: se a pessoa ja tem a peca na versao certa (mesmo instalada por
-  outro meio, como XAMPP), nao instala nem muda nada. So instala o que falta ou esta velho.
+  Ambiente de desenvolvimento no Windows espelhando a Hostinger (o que ele instala: README, secao 2).
+  Cada etapa confere antes: peca ja na versao certa (mesmo de outro meio, como XAMPP) fica como esta.
 
   Rode pelo setup-windows.bat (ele pede admin). Direto num PowerShell como admin:
     .\setup-windows.ps1
     .\setup-windows.ps1 -PhpBranch 8.5 -NodeDefault 26
 
-  Sem perguntas (automacao): -RemoveMsiNode remove o Node do MSI sem confirmar, e a
-  senha do root do MariaDB vem da variavel de ambiente MARIADB_ROOT_PASSWORD.
+  Sem perguntas (automacao): -RemoveMsiNode remove o Node do MSI sem confirmar, a senha do root
+  do MariaDB vem de MARIADB_ROOT_PASSWORD, -SkipT3Code e -SkipLogins pulam essas etapas.
 #>
 param(
     [ValidateSet('8.2', '8.3', '8.4', '8.5')]
@@ -88,9 +75,8 @@ function Set-PathEntry([string]$Dir, [switch]$Prepend, [string]$RemoveUnder, [sw
     $key.Close()
 }
 
-# PATH da maquina vazio ou sem as pastas do Windows: sem o System32 nada acha cmd, net, msiexec.
-# Acontece quando um antivirus mata o setup e "desfaz" o que ele gravou no PATH.
-# Devolve so o que falta e mantem o resto como esta.
+# PATH da maquina vazio ou sem o System32 (antivirus que mata o setup e "desfaz" o PATH):
+# sem ele nada acha cmd, net, msiexec. Devolve so o que falta.
 function Repair-SystemPath {
     $defaults = @('%SystemRoot%\system32', '%SystemRoot%', '%SystemRoot%\System32\Wbem',
         '%SystemRoot%\System32\WindowsPowerShell\v1.0\', '%SystemRoot%\System32\OpenSSH\')
@@ -137,13 +123,11 @@ function Update-SessionEnv {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 }
 
-# Versao de um php.exe ('' se nao existir ou nao rodar)
 function Get-PhpVersion([string]$Exe) {
     if (-not $Exe -or -not (Test-Path $Exe)) { return '' }
     try { "$(& $Exe -r 'echo PHP_VERSION;' 2>$null)" } catch { '' }
 }
 
-# Versao certa = ramo pedido e nao abaixo da primeira versao corrigida desse ramo
 function Test-PhpOk([string]$Version) {
     if ($Version -notmatch '^(\d+\.\d+)\.(\d+)') { return $false }
     ($Matches[1] -eq $PhpBranch) -and ([version]"$($Matches[1]).$($Matches[2])" -ge [version]$PhpMinFixed[$PhpBranch])
@@ -185,7 +169,6 @@ function Install-Php {
     $phpDir = Join-Path $PhpRoot $PhpBranch
     $phpExe = Join-Path $phpDir 'php.exe'
 
-    # O php que o terminal ja usa (deste setup, XAMPP, Laragon...) esta na versao certa? Nao instala nada
     $active = Get-Command php.exe -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($active -and (Test-PhpOk (Get-PhpVersion $active.Source))) {
         $script:PhpExe = $active.Source
@@ -253,7 +236,6 @@ function Get-MsiNpmGlobals {
     }
 }
 
-# Linhas do Node (22, 24...) que ainda nao tem nenhuma versao instalada no nvm
 function Get-MissingNodeMajors {
     foreach ($major in $NodeMajors) {
         $dirs = if ($env:NVM_HOME) { @(Get-ChildItem $env:NVM_HOME -Directory -Filter "v$major.*" -ErrorAction SilentlyContinue |
@@ -262,7 +244,6 @@ function Get-MissingNodeMajors {
     }
 }
 
-# Linha (major) do Node ativo no link do nvm, ou 0
 function Get-ActiveNodeMajor {
     if (-not $env:NVM_SYMLINK) { return 0 }
     $exe = Join-Path $env:NVM_SYMLINK 'node.exe'
@@ -278,7 +259,6 @@ function Install-Node {
         'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
         Where-Object { $_.DisplayName -eq 'Node.js' -and $_.WindowsInstaller -eq 1 })
 
-    # Tudo ja certo (nvm, as linhas pedidas e a padrao ativa)? Nao instala nada
     Update-SessionEnv
     $nvmReady = $env:NVM_HOME -and (Test-Path (Join-Path $env:NVM_HOME 'nvm.exe'))
     if ($nvmReady -and -not $msiNode -and -not @(Get-MissingNodeMajors) -and (Get-ActiveNodeMajor) -eq $NodeDefault) {
@@ -319,7 +299,6 @@ function Install-Node {
     $present = @($NodeMajors | Where-Object { $missing -notcontains $_ })
     if ($present) { Write-Host "Node $($present -join ', ') ja estava(m) instalado(s): mantido(s)" }
 
-    # Ativa a padrao (a versao mais nova instalada dessa linha), so se ainda nao for a ativa
     if ((Get-ActiveNodeMajor) -ne $NodeDefault) {
         $default = Get-ChildItem $env:NVM_HOME -Directory -Filter "v$NodeDefault.*" |
             Sort-Object { [version]$_.Name.TrimStart('v') } -Descending | Select-Object -First 1
@@ -361,7 +340,6 @@ function Install-Pnpm {
     }
 }
 
-# Tipo e versao de um servidor de banco pelo executavel (mysqld/mariadbd --version)
 function Get-DbServerInfo([string]$Exe) {
     $out = "$(& $Exe --version 2>$null)"
     if ($out -notmatch 'Ver\s+(\d+\.\d+\.\d+)') { return $null }
@@ -395,7 +373,6 @@ function Install-MariaDB {
     Step 'Banco de dados (MariaDB)'
     $svc = Get-CimInstance Win32_Service -Filter "Name='MariaDB'"
     if (-not $svc) {
-        # Ja tem outro MySQL/MariaDB? Se a versao tiver suporte, usa ele e nao instala nada
         $other = Find-OtherDbServer
         if ($other) {
             $info = Get-DbServerInfo $other.Exe
@@ -461,7 +438,6 @@ function Get-RealPython {
         Where-Object { $_.Source -notlike '*\Microsoft\WindowsApps\*' } | Select-Object -First 1
 }
 
-# Versao (major.minor) de um python.exe, ou $null
 function Get-PythonVersion($Python) {
     if (-not $Python) { return $null }
     $v = "$(& $Python.Source -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null)"
@@ -488,7 +464,7 @@ function Install-Python {
 
 function Install-ClaudeCode {
     Step 'Claude Code'
-    # Ja tem Claude Code? Nao reinstala: ele se atualiza sozinho
+    # Nao reinstala: o Claude Code se atualiza sozinho
     $claude = Get-Command claude.exe -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($claude) {
         Write-Host "Claude Code $(& $claude.Source --version) ja instalado em $($claude.Source): nada a fazer"
@@ -510,8 +486,7 @@ function Install-ClaudeCode {
     }
 }
 
-# Estatisticas de uso do T3 Code desligadas: o app le esta variavel do ambiente do usuario.
-# So grava se ela ainda nao existe, entao quem trocar para true nao perde a escolha ao rodar de novo.
+# Telemetria do T3 Code desligada; so grava se ainda nao existe, para respeitar quem mudou para true.
 function Disable-T3CodeTelemetry {
     $name = 'T3CODE_TELEMETRY_ENABLED'
     $current = [Environment]::GetEnvironmentVariable($name, 'User')
