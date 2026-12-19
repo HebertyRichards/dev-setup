@@ -156,7 +156,7 @@ Se aparecer **ERRO** em vermelho, veja a [seção 12](#12-deu-problema-peça-aju
 3. **Composer**: `composer.phar` (SHA256 conferido) e `composer.bat` ficam na mesma pasta do PHP.
 4. **PATH do PHP**: `C:\php\8.4` entra no começo do PATH da máquina, para ganhar de PHPs antigos (XAMPP etc.). O script avisa se achar outro `php.exe`.
 5. **Node**: se houver Node do MSI, o script anota os pacotes globais do npm e o remove. Depois instala o nvm-windows pelo winget e a última versão de cada linha (22, 24 e 26), conforme o `nodejs.org`.
-6. **pnpm**: instala o standalone pelo winget, define `PNPM_HOME=%LOCALAPPDATA%\pnpm` e põe `%LOCALAPPDATA%\pnpm\bin` no PATH do usuário. Os globais que existiam no npm são reinstalados com `pnpm add -g`.
+6. **pnpm**: se não houver um pnpm standalone, instala pelo instalador oficial (`get.pnpm.io/install.ps1`), que confere o checksum do programa. Não usa o winget porque o pacote `pnpm.pnpm` é só do usuário e o winget recusa instalá-lo de um terminal de administrador. Define `PNPM_HOME=%LOCALAPPDATA%\pnpm` e põe `%LOCALAPPDATA%\pnpm\bin` no PATH do usuário. Os globais que existiam no npm são reinstalados com `pnpm add -g`.
 7. **MariaDB**: instala pelo winget como serviço `MariaDB` na porta 3306, com cache de 256 MB (leve). A senha temporária de instalação é trocada pela sua, que vai pela entrada padrão e não aparece em log. O banco fica limitado a `bind-address=127.0.0.1`.
 8. **Python**: se não houver um `python.exe` de verdade (o de `WindowsApps` é só o atalho da Store), instala o `Python.Python.3.14` pelo winget, com o Python no PATH.
 9. **Claude Code**: se o comando `claude` não existir, baixa o instalador oficial (`claude.ai/install.ps1`), que confere o SHA256 do programa e instala em `%USERPROFILE%\.local\bin`. Avisa se faltar o Git.
@@ -575,8 +575,8 @@ winget uninstall CoreyButler.NVMforWindows
 winget uninstall MariaDB.Server
 rmdir /s /q C:\php
 
-:: terminal NORMAL, sem admin (o winget instalou o pnpm só para o seu usuário e recusa remover como admin)
-winget uninstall pnpm.pnpm
+:: terminal NORMAL, sem admin (o pnpm e o T3 Code ficam só no seu usuário)
+rmdir /s /q "%LOCALAPPDATA%\pnpm"
 winget uninstall T3Tools.T3Code
 ```
 Depois, em "Editar as variáveis de ambiente do sistema", tire do PATH as entradas `C:\php\8.4`, `...\MariaDB 13.0\bin` e `%LOCALAPPDATA%\pnpm\bin`, e apague a variável `PNPM_HOME`.

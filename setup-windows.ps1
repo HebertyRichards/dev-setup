@@ -311,24 +311,43 @@ function Install-Node {
 
 # pnpm standalone no lugar do npm: nao depende da versao ativa do nvm (o Node 26 nem traz
 # mais Corepack) e os globais dele ficam em PNPM_HOME, valendo para todas as versoes do Node
+# So vale o pnpm standalone: o que vem do npm ou do corepack depende de uma versao especifica do
+# Node e some ao trocar de versao no nvm. Standalone = pnpm.exe no PATH, ou o atalho pnpm.cmd que o
+# instalador oficial (get.pnpm.io) deixa em PNPM_HOME\bin, que chama o pnpm.exe guardado em
+# PNPM_HOME\global (o pnpm.cmd do npm/corepack chama o node, nao um pnpm.exe).
+function Get-PnpmStandalone {
+    $exe = Get-Command pnpm.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($exe) { return $exe }
+    $cmd = Join-Path $env:LOCALAPPDATA 'pnpm\bin\pnpm.cmd'
+    if ((Test-Path $cmd) -and (Select-String -Path $cmd -Pattern 'pnpm\.exe' -Quiet)) { return Get-Command $cmd }
+    $null
+}
+
 function Install-Pnpm {
     Step 'pnpm (no lugar do npm)'
-    # So vale o pnpm standalone (pnpm.exe): o que vem do npm ou do corepack (pnpm.cmd) depende de
-    # uma versao especifica do Node e some ao trocar de versao no nvm
-    $pnpm = Get-Command pnpm.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    # Mesmo PNPM_HOME que o 'pnpm setup' usa; no pnpm 11+ os globais ficam em PNPM_HOME\bin
+    $pnpmHome = Join-Path $env:LOCALAPPDATA 'pnpm'
+    $pnpmBin = Join-Path $pnpmHome 'bin'
+    $pnpmCmd = Join-Path $pnpmBin 'pnpm.cmd'
+    $pnpm = Get-PnpmStandalone
     if ($pnpm) {
         Write-Host "pnpm $(& $pnpm.Source --version) ja instalado em $($pnpm.Source): nada a fazer"
     } else {
-        Install-WingetPackage 'pnpm.pnpm'
-        # Mesmo PNPM_HOME que o 'pnpm setup' usa; no pnpm 11+ os globais ficam em PNPM_HOME\bin
-        $pnpmHome = Join-Path $env:LOCALAPPDATA 'pnpm'
-        $pnpmBin = Join-Path $pnpmHome 'bin'
+        # Instalador oficial no lugar do winget: o pacote pnpm.pnpm e so do usuario e o winget recusa
+        # instala-lo de um terminal admin (0x8A15007D). O instalador confere o checksum do binario e,
+        # mesmo elevado, grava no %LOCALAPPDATA% deste usuario.
+        $installer = Join-Path $Temp 'pnpm-install.ps1'
+        $Web.DownloadFile('https://get.pnpm.io/install.ps1', $installer)
+        # Caminho completo: o PATH pode estar sem a pasta do PowerShell
+        & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $installer
+        if ($LASTEXITCODE -ne 0) { throw "Instalador do pnpm falhou (codigo $LASTEXITCODE)" }
+        if (-not (Test-Path $pnpmCmd)) { throw "pnpm nao apareceu em $pnpmCmd" }
         New-Item -ItemType Directory -Force $pnpmBin | Out-Null
         [Environment]::SetEnvironmentVariable('PNPM_HOME', $pnpmHome, 'User')
         Set-PathEntry $pnpmBin -User -Prepend
         Update-SessionEnv
-        $pnpm = Get-Command pnpm.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $pnpm) { throw 'pnpm nao ficou no PATH depois do winget' }
+        $pnpm = Get-PnpmStandalone
+        if (-not $pnpm) { throw "pnpm instalado, mas $pnpmCmd nao chama o pnpm.exe standalone" }
         Write-Host "pnpm $(& $pnpm.Source --version) em $($pnpm.Source)"
     }
 
@@ -553,7 +572,7 @@ function Get-HostingerMcpInstall([string]$Pnpm) {
 
 function Install-HostingerMcp {
     Step "MCP da Hostinger (@hostinger/mcp $HostingerMcpVersion, so hospedagem)"
-    $pnpm = Get-Command pnpm.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    $pnpm = Get-PnpmStandalone
     $claude = Get-Command claude.exe -ErrorAction SilentlyContinue | Select-Object -First 1
     $node = if ($env:NVM_SYMLINK) { Join-Path $env:NVM_SYMLINK 'node.exe' } else { '' }
     if (-not $pnpm -or -not $claude -or -not (Test-Path $node)) {
@@ -610,7 +629,7 @@ function Connect-Accounts {
 
     # Login pelo node.exe do nvm e o all.js, como o registro do MCP: o atalho hostinger-api-mcp do pnpm
     # usa o node.exe da pasta do pnpm quando ele existe, e esse arquivo pode estar quebrado.
-    $pnpm = Get-Command pnpm.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    $pnpm = Get-PnpmStandalone
     $mcp = if ($pnpm) { Get-HostingerMcpInstall $pnpm.Source } else { $null }
     $node = if ($env:NVM_SYMLINK) { Join-Path $env:NVM_SYMLINK 'node.exe' } else { '' }
     if ($mcp -and (Test-Path $node)) {
