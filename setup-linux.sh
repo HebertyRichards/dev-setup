@@ -10,6 +10,7 @@
 #   CLAUDE_HOME=/outra/pasta bash setup-linux.sh  # onde vao as skills (padrao: ~/.claude)
 #   SKIP_POSTGRES=1 SKIP_REDIS=1 bash setup-linux.sh  # nao instala o PostgreSQL / o Redis
 #   SKIP_T3CODE=1 bash setup-linux.sh   # nao instala o T3 Code
+#   WITH_DOCKER=1 bash setup-linux.sh   # instala tambem o Docker (so se voce pedir)
 #   SKIP_LOGINS=1 bash setup-linux.sh   # nao pergunta pelos logins (automacao)
 set -euo pipefail
 
@@ -664,6 +665,127 @@ install_t3code_app() {
   fi
 }
 
+# --- Docker (opcional: so com WITH_DOCKER=1) -----------------------------------
+# Docker Engine + Compose do repositorio oficial. Os bancos continuam instalados no sistema.
+# Nunca remove pacote que ja existia: se houver conflito, avisa e o setup continua.
+DOCKER_URL="https://download.docker.com/linux"
+DOCKER_PKGS=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
+
+# O podman-docker cria um comando "docker" que na verdade chama o Podman
+docker_is_podman() { grep -qi podman <<<"$(docker --version 2>&1)"; }
+
+# Baixa a chave de assinatura e so aceita se a digital for a publicada em docs.docker.com
+docker_key() {  # $1 = url, $2 = arquivo, $3 = digital
+  local got
+  curl -fsSLo "$2" "$1" || return 1
+  got="$(gpg --show-keys --with-colons "$2" 2>/dev/null | awk -F: '$1 == "pub" {p = 1} $1 == "fpr" && p {print $10; p = 0}')"
+  [ "$got" = "$3" ] || { warn "a chave de $1 nao e a oficial do Docker: nada foi instalado"; return 1; }
+}
+
+docker_repo_apt() {  # $1 = pasta temporaria
+  local distro codename arch
+  # Repositorio ja configurado (outra execucao ou a mao): um segundo, com outra chave, quebra o apt
+  if grep -rqsE '^[^#]*download\.docker\.com' /etc/apt/sources.list /etc/apt/sources.list.d; then return 0; fi
+  if [ "$DISTRO_ID" = ubuntu ] || [[ "$DISTRO_LIKE" == *" ubuntu "* ]]; then
+    distro=ubuntu; codename="${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}"
+  else
+    distro=debian; codename="${VERSION_CODENAME:-}"
+  fi
+  arch="$(dpkg --print-architecture)"
+  curl -fsIo /dev/null "$DOCKER_URL/$distro/dists/$codename/Release" ||
+    { warn "o repositorio do Docker nao respondeu para $distro '$codename'"; return 1; }
+  docker_key "$DOCKER_URL/$distro/gpg" "$1/docker.asc" 9DC858229FC7DD38854AE2D88D81803C0EBFCD88 || return 1
+  $SUDO install -D -m 0644 "$1/docker.asc" /etc/apt/keyrings/docker.asc || return 1
+  printf '%s\n' "Types: deb" "URIs: $DOCKER_URL/$distro" "Suites: $codename" "Components: stable" \
+    "Architectures: $arch" "Signed-By: /etc/apt/keyrings/docker.asc" |
+    $SUDO tee /etc/apt/sources.list.d/docker.sources >/dev/null
+}
+
+docker_repo_dnf() {  # $1 = pasta temporaria
+  local distro ver
+  if grep -rqsE '^[^#]*download\.docker\.com' /etc/yum.repos.d; then return 0; fi
+  # AlmaLinux e Rocky usam o do CentOS (mesma base do RHEL)
+  case "$DISTRO_ID" in
+    fedora) distro=fedora; ver="${VERSION_ID:-}" ;;
+    rhel) distro=rhel; ver="$(rpm -E %rhel)" ;;
+    *) distro=centos; ver="$(rpm -E %rhel)" ;;
+  esac
+  curl -fsIo /dev/null "$DOCKER_URL/$distro/$ver/$(uname -m)/stable/repodata/repomd.xml" ||
+    { warn "o repositorio do Docker nao respondeu para $distro $ver ($(uname -m))"; return 1; }
+  docker_key "$DOCKER_URL/$distro/gpg" "$1/docker.asc" 060A61C51B558A7F742B77AAC52FEB6B621E9F35 || return 1
+  $SUDO rpm --import "$1/docker.asc" || return 1
+  curl -fsSLo "$1/docker-ce.repo" "$DOCKER_URL/$distro/docker-ce.repo" || return 1
+  $SUDO install -m 0644 "$1/docker-ce.repo" /etc/yum.repos.d/docker-ce.repo
+}
+
+install_docker_pkgs() {
+  local tmp p ok=0
+  if [ "$PM" = apt ]; then
+    install_missing gnupg || return 1
+  else
+    install_missing gnupg2 || return 1
+    # O dnf trocaria estes dois pelo containerd.io sem perguntar; no apt, quem impede e o --no-remove
+    for p in runc containerd; do
+      if rpm -q "$p" >/dev/null 2>&1; then
+        warn "o pacote $p (usado pelo Podman) conflita com o Docker. Se nao precisar dele: sudo dnf remove $p"
+        return 1
+      fi
+    done
+  fi
+  tmp="$(mktemp -d)" || return 1
+  "docker_repo_${PM}" "$tmp" || ok=1
+  rm -rf "$tmp"
+  [ "$ok" = 0 ] || return 1
+  if [ "$PM" = apt ]; then
+    apt_get update || return 1
+    apt_get install -y --no-remove "${DOCKER_PKGS[@]}" ||
+      { warn "se o apt falou em remover pacotes (containerd, runc), eles conflitam com o Docker; remova-os e rode de novo"; return 1; }
+  else
+    $SUDO dnf install -y "${DOCKER_PKGS[@]}" || return 1
+  fi
+}
+
+# Usar sem sudo exige o grupo docker, que na pratica da poder de root: so entra se a pessoa aceitar
+docker_group() {
+  local a=""
+  [ "$TARGET_USER" != root ] || return 0
+  case " $(id -nG "$TARGET_USER") " in *" docker "*) return 0 ;; esac
+  if [ -t 0 ] && [ "${SKIP_LOGINS:-0}" != 1 ]; then
+    echo "Usar o docker sem sudo e mais pratico, mas da ao usuario $TARGET_USER (e a todo programa dele) poder de administrador."
+    printf 'Liberar o docker sem sudo para %s? [s/N] ' "$TARGET_USER"
+    read -r a || true
+  fi
+  case "$a" in
+    [sSyY]*) $SUDO usermod -aG docker "$TARGET_USER" || return 1
+             echo "Liberado: saia da sessao e entre de novo para valer" ;;
+    *) echo "O docker fica com sudo. Para liberar depois: sudo usermod -aG docker $TARGET_USER" ;;
+  esac
+}
+
+install_docker() {
+  if [ "${WITH_DOCKER:-0}" != 1 ]; then echo "nao pedido: pulado (para instalar: WITH_DOCKER=1 bash setup-linux.sh)"; return 0; fi
+  if command -v docker >/dev/null 2>&1; then
+    if docker_is_podman; then
+      warn "o comando docker desta maquina e o Podman (pacote podman-docker): mantido, Docker nao instalado"
+      return 0
+    fi
+    echo "Docker ja instalado em $(command -v docker): nada a fazer"
+    pkg_installed docker-ce || return 0   # veio por outro caminho: nao mexe em servico nem em grupo
+    ensure_service docker || return 1
+  else
+    install_docker_pkgs || return 1
+    ensure_service docker || return 1
+    $SUDO docker compose version || return 1
+    if $SUDO docker run --rm hello-world >/dev/null; then
+      echo "Teste do Docker (hello-world): OK"
+      $SUDO docker image rm hello-world >/dev/null || true
+    else
+      warn "o Docker foi instalado, mas o teste falhou; tente: sudo docker run --rm hello-world"
+    fi
+  fi
+  docker_group
+}
+
 # --- main ---------------------------------------------------------------------
 disk_free_mb() { df -Pm / "$TARGET_HOME" | awk 'NR > 1 && !seen[$1]++ {s += $4} END {print s}'; }
 FREE_BEFORE="$(disk_free_mb)"
@@ -710,6 +832,9 @@ install_hostinger_mcp
 log "T3 Code (janela para conversar com o Claude Code)"
 install_t3code
 
+log "Docker (opcional)"
+install_docker || warn "o Docker nao ficou pronto; veja as mensagens acima"
+
 log "Contas: Claude, GitHub e Hostinger"
 connect_accounts
 
@@ -742,6 +867,13 @@ if command -v t3code >/dev/null 2>&1 || [ -x "$TARGET_HOME/.local/bin/t3code" ];
   cat <<EOF
   T3 Code:  procure "T3 Code" no menu de aplicativos (ou rode: t3code). Antes, faca login
             no Claude num terminal: claude auth login
+EOF
+fi
+if [ "${WITH_DOCKER:-0}" = 1 ] && command -v docker >/dev/null 2>&1; then
+  cat <<EOF
+  Docker:   docker compose up -d   (na pasta de um projeto com compose.yaml; com sudo se nao liberou o grupo)
+            as portas 3306, 5432 e 6379 ja sao dos bancos do sistema: use outra, so local,
+            no compose.yaml. Ex.: "127.0.0.1:5433:5432"
 EOF
 fi
 FREE_AFTER="$(disk_free_mb)"

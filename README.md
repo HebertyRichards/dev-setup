@@ -38,6 +38,8 @@ Na prática, ele instala estas coisas e já deixa tudo configurado e conversando
 - **Python**, que roda as ferramentas dessas skills;
 - **T3 Code**, uma janela para conversar com o Claude Code sem depender do terminal, com os projetos e as conversas numa lista ao lado (veja a [seção 10](#10-t3-code-o-claude-numa-janela-com-projetos-e-conversas)).
 
+Se você pedir, o setup do Linux instala também o **Docker** (veja as opções na [seção 6](#6-passo-2-rodar-no-linux)).
+
 Existem duas versões do instalador, uma para cada sistema:
 - **Windows**: o arquivo `setup-windows.bat` (é só dar dois cliques);
 - **Linux**: o arquivo `setup-linux.sh` (roda com um comando no terminal).
@@ -63,6 +65,7 @@ Para atualizar depois, há um comando que baixa a versão nova e já aplica no c
 | **Python** | Roda as pequenas ferramentas que vêm junto com as skills. | 3.14 no Windows / o da distro no Linux |
 | **T3 Code** | Uma "janela de conversa" para o Claude Code, parecida com um app de mensagens: cada projeto tem as suas conversas, e você troca de uma para outra com um clique. Por baixo continua sendo o Claude Code, com as mesmas skills e regras. | a mais nova (hoje 0.1.x, versão inicial) |
 | **GitHub CLI (`gh`)** | Deixa o Claude criar o repositório **privado** do projeto no GitHub e enviar o código, sem você abrir o site do GitHub. | a mais nova |
+| **Docker** (opcional, por enquanto só no Linux) | Roda programas em "caixas" isoladas, os contêineres. Só faz falta em projeto que traz um `compose.yaml` ou um `Dockerfile`. | a mais nova |
 | **MCP da Hostinger** | A "ponte" oficial entre o Claude e a sua conta da Hostinger. O setup liga **só a parte de hospedagem**: o Claude cria sites de demonstração e publica a partir do GitHub, mas não consegue comprar nada, mexer em domínio nem em DNS. | 6.11.0 (fixa; sobe com o kit) |
 
 Por que a 24 é o padrão: ela é a versão mais nova que a Hostinger aceita hoje para apps Node. A 26 fica instalada para você testar o futuro.
@@ -105,6 +108,7 @@ O setup **confere antes de instalar**. Se a peça já existe numa versão aceita
 | Python | 3.10 ou mais novo | Windows: instala o 3.14; Linux: avisa |
 | Claude Code | o comando `claude` existe | instala |
 | Skills e regras | são iguais às do kit | copia só as que mudaram; o `CLAUDE.md` só é gravado se o bloco mudou |
+| Docker (só com `WITH_DOCKER=1`) | o comando `docker` existe | instala; se der erro ou conflito, só avisa e o resto continua |
 | T3 Code | já está instalado (ele se atualiza sozinho) | instala; se der erro, só avisa e o resto do setup continua |
 
 ---
@@ -253,6 +257,7 @@ Por que não usar o PHP da distro: as distros aplicam a correção sem mudar o n
 9. **Python**: o pacote `python3` entra junto com as ferramentas básicas (curl, git etc.).
 10. **Claude Code e skills**: rodam no seu usuário, não no root. Se o `claude` não existir, usa o instalador oficial (`claude.ai/install.sh`), que confere o SHA256 e instala em `~/.local/bin`. Depois copia as skills para `~/.claude/skills/` e grava o bloco de regras no `~/.claude/CLAUDE.md` ([seção 9](#9-claude-code-com-skills-prontas)).
 11. **T3 Code**: lê a versão mais nova no `latest-linux.yml` da página oficial de releases, baixa o app e confere o SHA-512 dele antes de instalar. No Ubuntu/Debian, instala o pacote `.deb` (comando `t3code`). No Fedora/Alma/Rocky, instala o AppImage em `~/.local/bin/t3code`, com atalho no menu e a `fuse-libs`, de que ele precisa. Depois desliga as estatísticas de uso com `export T3CODE_TELEMETRY_ENABLED=false` no `~/.bashrc` (ou `~/.zshrc`), só se a variável ainda não estiver lá. Se algo falhar, só avisa.
+12. **Docker** (só com `WITH_DOCKER=1`): adiciona o repositório oficial `download.docker.com` depois de conferir a digital da chave de assinatura, instala o Docker Engine com o Compose, ativa o serviço e testa com o `hello-world`. No Alma/Rocky usa o repositório do CentOS, porque o Docker não lista essas duas distros. Não remove nada que já existia: se houver conflito com o Podman, avisa e pula. No fim, pergunta se você quer usar o `docker` sem `sudo`.
 
 **Opções** (variáveis antes do comando)
 ```bash
@@ -263,6 +268,7 @@ CLAUDE_HOME=/outra/pasta bash setup-linux.sh  # onde vão as skills (padrão: ~/
 SKIP_POSTGRES=1 bash setup-linux.sh      # não instala o PostgreSQL
 SKIP_REDIS=1 bash setup-linux.sh         # não instala o Redis
 SKIP_T3CODE=1 bash setup-linux.sh        # não instala o T3 Code
+WITH_DOCKER=1 bash setup-linux.sh        # instala também o Docker
 SKIP_LOGINS=1 bash setup-linux.sh        # não pergunta pelos logins (Claude, GitHub, Hostinger)
 ```
 </details>
@@ -298,6 +304,8 @@ Para o Redis, a resposta certa é `PONG`:
 - Linux: `redis-cli ping` (ou `valkey-cli ping` no Fedora e no Alma/Rocky 10).
 
 No PHP, a conexão com o Redis é pela biblioteca Predis (`composer require predis/predis`), que funciona igual no Windows e no Linux.
+
+Para o Docker (Linux, se você pediu): `sudo docker run --rm hello-world` deve mostrar "Hello from Docker!". Os bancos do setup já usam as portas 3306, 5432 e 6379; num contêiner, escolha outra, como `"127.0.0.1:5433:5432"`.
 
 Para o T3 Code: procure **T3 Code** no menu Iniciar (Windows) ou no menu de aplicativos (Linux). Se a janela abrir, está instalado. Como usar está na [seção 10](#10-t3-code-o-claude-numa-janela-com-projetos-e-conversas).
 
@@ -620,7 +628,12 @@ rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
 
 sudo apt remove t3code                # T3 Code no Ubuntu/Debian
 rm ~/.local/bin/t3code ~/.local/share/applications/t3code.desktop   # T3 Code no Fedora/Alma/Rocky
+
+# Docker (se você instalou): Ubuntu/Debian; no Fedora/Alma/Rocky troque apt por dnf
+sudo apt remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 ```
+As imagens e os dados dos contêineres continuam em `/var/lib/docker`: apague essa pasta só se não precisar mais deles.
+
 Os dados do T3 Code (projetos criados nele e conversas sem projeto) ficam em `~/.t3` (Windows: `%USERPROFILE%\.t3`). Apague essa pasta só se não quiser guardar nada dela. Depois, apague a variável `T3CODE_TELEMETRY_ENABLED`: no Windows, nas variáveis de ambiente do usuário; no Linux, as duas linhas marcadas com "dev-setup" no `~/.bashrc` (ou `~/.zshrc`).
 
 **Claude Code, skills e Python** (Windows e Linux)
@@ -639,6 +652,7 @@ Os dados do T3 Code (projetos criados nele e conversas sem projeto) ficam em `~/
 - O PHP abaixo da versão corrigida é recusado, tanto antes de instalar quanto depois.
 - `session.upload_progress.enabled = 0` é a mitigação que o PHP recomendou em 23/10/2026 para a CVE-2026-115560, que ainda não tem versão corrigida.
 - O MariaDB, o PostgreSQL e o Redis só aceitam conexões do próprio computador (`127.0.0.1`). O Redis fica sem senha, por isso não o abra para a rede.
+- O Docker abre portas por fora do firewall `ufw`. Nos projetos, publique a porta com `127.0.0.1:` na frente para ela ficar só no seu computador. Usar o `docker` sem `sudo` dá poder de administrador a todo programa do seu usuário; por isso o setup pergunta antes, e o padrão é não.
 - O instalador oficial do Claude Code confere o SHA256 do programa antes de instalar.
 - O T3 Code vem da página oficial de releases do projeto: no Windows, o winget confere o SHA256; no Linux, o setup confere o SHA-512 publicado na mesma versão e recusa o arquivo se não bater. As estatísticas de uso que o app manda para os criadores ficam desligadas.
 - As skills são arquivos fixos (cópias de repositórios públicos e cinco escritas para o kit), sem nada baixado na hora. O que está na pasta `claude/` é exatamente o que vai para o seu computador.
@@ -657,6 +671,7 @@ Os dados do T3 Code (projetos criados nele e conversas sem projeto) ficam em `~/
 | **PATH** | A lista de pastas onde o computador procura os programas. Por isso é preciso abrir um terminal novo depois de instalar. |
 | **Versão LTS** | Versão com suporte longo, a mais segura para usar no dia a dia. |
 | **Porta (3306)** | A "porta de entrada" do banco de dados (3306 no MariaDB, 5432 no PostgreSQL, 6379 no Redis). Só um programa pode usar cada porta por vez. |
+| **Contêiner** | Uma "caixa" isolada onde o Docker roda um programa com tudo de que ele precisa, sem instalar no sistema. |
 | **Lockfile (`pnpm-lock.yaml`)** | A "nota fiscal" com as versões exatas das peças do projeto, para todo mundo instalar igual. |
 | **`.env`** | O arquivo com senhas e endereços que mudam entre o seu computador e a Hostinger. Nunca envie esse arquivo para o GitHub. |
 | **hPanel** | O painel de controle da Hostinger. |
