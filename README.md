@@ -38,7 +38,7 @@ Na prática, ele instala estas coisas e já deixa tudo configurado e conversando
 - **Python**, que roda as ferramentas dessas skills;
 - **T3 Code**, uma janela para conversar com o Claude Code sem depender do terminal, com os projetos e as conversas numa lista ao lado (veja a [seção 10](#10-t3-code-o-claude-numa-janela-com-projetos-e-conversas)).
 
-Se você pedir, o setup do Linux instala também o **Docker** (veja as opções na [seção 6](#6-passo-2-rodar-no-linux)).
+Se você pedir, o setup instala também o **Docker**: `setup-windows.bat -WithDocker` no Windows ([seção 5](#5-passo-2-rodar-no-windows)) ou `WITH_DOCKER=1` no Linux ([seção 6](#6-passo-2-rodar-no-linux)).
 
 Existem duas versões do instalador, uma para cada sistema:
 - **Windows**: o arquivo `setup-windows.bat` (é só dar dois cliques);
@@ -65,7 +65,7 @@ Para atualizar depois, há um comando que baixa a versão nova e já aplica no c
 | **Python** | Roda as pequenas ferramentas que vêm junto com as skills. | 3.14 no Windows / o da distro no Linux |
 | **T3 Code** | Uma "janela de conversa" para o Claude Code, parecida com um app de mensagens: cada projeto tem as suas conversas, e você troca de uma para outra com um clique. Por baixo continua sendo o Claude Code, com as mesmas skills e regras. | a mais nova (hoje 0.1.x, versão inicial) |
 | **GitHub CLI (`gh`)** | Deixa o Claude criar o repositório **privado** do projeto no GitHub e enviar o código, sem você abrir o site do GitHub. | a mais nova |
-| **Docker** (opcional, por enquanto só no Linux) | Roda programas em "caixas" isoladas, os contêineres. Só faz falta em projeto que traz um `compose.yaml` ou um `Dockerfile`. | a mais nova |
+| **Docker** (opcional) | Roda programas em "caixas" isoladas, os contêineres. Só faz falta em projeto que traz um `compose.yaml` ou um `Dockerfile`. No Windows é o Docker Desktop, que usa o WSL2 (um Linux que o próprio Windows roda por dentro). | a mais nova |
 | **MCP da Hostinger** | A "ponte" oficial entre o Claude e a sua conta da Hostinger. O setup liga **só a parte de hospedagem**: o Claude cria sites de demonstração e publica a partir do GitHub, mas não consegue comprar nada, mexer em domínio nem em DNS. | 6.11.0 (fixa; sobe com o kit) |
 
 Por que a 24 é o padrão: ela é a versão mais nova que a Hostinger aceita hoje para apps Node. A 26 fica instalada para você testar o futuro.
@@ -88,6 +88,7 @@ O script **recusa** instalar um PHP abaixo destas versões, que corrigem as falh
 - O **winget**, que já vem no Windows atualizado. Para conferir, abra o "Prompt de Comando" e digite `winget --version`. Se aparecer um número, está ok; se não, instale o "Instalador de Aplicativo" pela Microsoft Store.
 - Se você usa **XAMPP** ou outro MySQL antigo, desligue-o antes: ele ocupa a mesma "porta" (3306) e o setup para avisando a versão.
 - Uns **10 GB livres** no disco: o setup ocupa cerca de 4 GB, e sobra espaço para os downloads e os projetos.
+- Só para o Docker (opcional): Windows 10 **22H2** ou Windows 11 **23H2** ou mais novo, 8 GB de memória, mais 10 GB livres e a **virtualização ligada na BIOS**. Para conferir: Gerenciador de Tarefas, aba Desempenho, CPU, linha "Virtualização".
 
 **Linux**
 - Ubuntu 22.04/24.04, Debian 11/12/13, AlmaLinux/Rocky 8 a 10 ou Fedora.
@@ -108,7 +109,7 @@ O setup **confere antes de instalar**. Se a peça já existe numa versão aceita
 | Python | 3.10 ou mais novo | Windows: instala o 3.14; Linux: avisa |
 | Claude Code | o comando `claude` existe | instala |
 | Skills e regras | são iguais às do kit | copia só as que mudaram; o `CLAUDE.md` só é gravado se o bloco mudou |
-| Docker (só com `WITH_DOCKER=1`) | o comando `docker` existe | instala; se der erro ou conflito, só avisa e o resto continua |
+| Docker (só se você pedir) | o comando `docker` ou o Docker Desktop já existe | instala; se der erro ou conflito, só avisa e o resto continua |
 | T3 Code | já está instalado (ele se atualiza sozinho) | instala; se der erro, só avisa e o resto do setup continua |
 
 ---
@@ -157,6 +158,11 @@ Para pegar atualizações no futuro, use o [comando de atualizar](#atualizar-o-d
 4. No final aparece **"==> Pronto"** com um resumo. Aperte qualquer tecla para fechar.
 5. **Abra um terminal novo** antes de usar. O terminal que já estava aberto não "enxerga" o que foi instalado.
 
+**Quer o Docker também?** Abra o Prompt de Comando na pasta `dev-setup` e rode `setup-windows.bat -WithDocker`.
+1. Na primeira vez, ele costuma pedir para **reiniciar o computador**. Reinicie e rode o mesmo comando de novo: o que já foi instalado não se repete.
+2. No fim, abra o **Docker Desktop** no menu Iniciar e aceite a licença. Ele é grátis para uso pessoal, estudo e empresas com menos de 250 funcionários e menos de US$ 10 milhões por ano; fora disso, é pago.
+3. Se faltar alguma coisa (Windows antigo, virtualização desligada), aparece um AVISO dizendo o que fazer, e o resto do setup continua.
+
 Se aparecer **ERRO** em vermelho, veja a [seção 12](#12-deu-problema-peça-ajuda-ao-claude).
 
 <details>
@@ -174,7 +180,8 @@ Se aparecer **ERRO** em vermelho, veja a [seção 12](#12-deu-problema-peça-aju
 10. **Python**: se não houver um `python.exe` de verdade (o de `WindowsApps` é só o atalho da Store), instala o `Python.Python.3.14` pelo winget, com o Python no PATH.
 11. **Claude Code**: se o comando `claude` não existir, baixa o instalador oficial (`claude.ai/install.ps1`), que confere o SHA256 do programa e instala em `%USERPROFILE%\.local\bin`. Avisa se faltar o Git.
 12. **Skills e regras**: copia `claude\skills\*` para `%USERPROFILE%\.claude\skills\` e grava o bloco de `claude\CLAUDE.md` no `%USERPROFILE%\.claude\CLAUDE.md`. Detalhes na [seção 9](#9-claude-code-com-skills-prontas).
-13. **T3 Code**: instala o `T3Tools.T3Code` pelo winget, que confere o SHA256 do instalador, e desliga as estatísticas de uso (variável de usuário `T3CODE_TELEMETRY_ENABLED=false`, só se ainda não existir). É a última etapa: se falhar, aparece um AVISO e o resto continua instalado. Depois, o próprio app se atualiza.
+13. **T3 Code**: instala o `T3Tools.T3Code` pelo winget, que confere o SHA256 do instalador, e desliga as estatísticas de uso (variável de usuário `T3CODE_TELEMETRY_ENABLED=false`, só se ainda não existir). Se falhar, aparece um AVISO e o resto continua instalado. Depois, o próprio app se atualiza.
+14. **Docker Desktop** (só com `-WithDocker`): confere a versão do Windows, a virtualização, a memória, o disco e o serviço Servidor. Instala o WSL (`Microsoft.WSL`, no mínimo 2.1.5) pelo winget e liga o recurso `VirtualMachinePlatform`, sem reiniciar sozinho. Se ninguém usava o WSL antes, cria o `%USERPROFILE%\.wslconfig` com limite de 4 GB de memória. Depois instala o `Docker.DockerDesktop` pelo winget com o WSL2, sem os contêineres Windows e sem aceitar a licença por você.
 
 **Onde as coisas ficam**
 
@@ -189,6 +196,7 @@ Se aparecer **ERRO** em vermelho, veja a [seção 12](#12-deu-problema-peça-aju
 | Redis (Memurai) | `C:\Program Files\Memurai\` (config em `memurai.conf`) |
 | Claude Code | `%USERPROFILE%\.local\bin\claude.exe` |
 | Skills e regras do Claude | `%USERPROFILE%\.claude\skills\` e `%USERPROFILE%\.claude\CLAUDE.md` |
+| Docker Desktop (se você pediu) | `C:\Program Files\Docker\Docker\` (limite de memória em `%USERPROFILE%\.wslconfig`) |
 | Dados do T3 Code (projetos criados nele, conversas sem projeto) | `%USERPROFILE%\.t3\` |
 
 **Opções** (rodando pelo terminal: `setup-windows.bat -PhpBranch 8.5`)
@@ -205,6 +213,7 @@ Se aparecer **ERRO** em vermelho, veja a [seção 12](#12-deu-problema-peça-aju
 | `-SkipRedis` | desligado | Não instala o Redis (Memurai) |
 | `-SkipT3Code` | desligado | Não instala o T3 Code |
 | `-SkipLogins` | desligado | Não pergunta pelos logins do Claude, do GitHub e da Hostinger |
+| `-WithDocker` | desligado | Instala também o Docker Desktop (com o WSL2) |
 
 Para rodar sem nenhuma pergunta (automação), use um PowerShell como admin:
 ```powershell
@@ -305,7 +314,7 @@ Para o Redis, a resposta certa é `PONG`:
 
 No PHP, a conexão com o Redis é pela biblioteca Predis (`composer require predis/predis`), que funciona igual no Windows e no Linux.
 
-Para o Docker (Linux, se você pediu): `sudo docker run --rm hello-world` deve mostrar "Hello from Docker!". Os bancos do setup já usam as portas 3306, 5432 e 6379; num contêiner, escolha outra, como `"127.0.0.1:5433:5432"`.
+Para o Docker (se você pediu): `docker run --rm hello-world` deve mostrar "Hello from Docker!". No Windows, o Docker Desktop precisa estar aberto; no Linux, ponha `sudo` na frente se você não liberou o uso sem ele. Os bancos do setup já usam as portas 3306, 5432 e 6379; num contêiner, escolha outra, como `"127.0.0.1:5433:5432"`.
 
 Para o T3 Code: procure **T3 Code** no menu Iniciar (Windows) ou no menu de aplicativos (Linux). Se a janela abrir, está instalado. Como usar está na [seção 10](#10-t3-code-o-claude-numa-janela-com-projetos-e-conversas).
 
@@ -612,6 +621,8 @@ winget uninstall MariaDB.Server
 winget uninstall PostgreSQL.PostgreSQL.18
 winget uninstall "Memurai Developer"
 rmdir /s /q C:\php
+:: Docker (se você instalou): apaga também os contêineres e os dados deles
+winget uninstall Docker.DockerDesktop
 
 :: terminal NORMAL, sem admin (o pnpm e o T3 Code ficam só no seu usuário)
 rmdir /s /q "%LOCALAPPDATA%\pnpm"
@@ -652,7 +663,7 @@ Os dados do T3 Code (projetos criados nele e conversas sem projeto) ficam em `~/
 - O PHP abaixo da versão corrigida é recusado, tanto antes de instalar quanto depois.
 - `session.upload_progress.enabled = 0` é a mitigação que o PHP recomendou em 23/10/2026 para a CVE-2026-115560, que ainda não tem versão corrigida.
 - O MariaDB, o PostgreSQL e o Redis só aceitam conexões do próprio computador (`127.0.0.1`). O Redis fica sem senha, por isso não o abra para a rede.
-- O Docker abre portas por fora do firewall `ufw`. Nos projetos, publique a porta com `127.0.0.1:` na frente para ela ficar só no seu computador. Usar o `docker` sem `sudo` dá poder de administrador a todo programa do seu usuário; por isso o setup pergunta antes, e o padrão é não.
+- No Linux, o Docker abre portas por fora do firewall `ufw`. Nos projetos, publique a porta com `127.0.0.1:` na frente para ela ficar só no seu computador. No Linux, usar o `docker` sem `sudo` dá poder de administrador a todo programa do seu usuário; por isso o setup pergunta antes, e o padrão é não.
 - O instalador oficial do Claude Code confere o SHA256 do programa antes de instalar.
 - O T3 Code vem da página oficial de releases do projeto: no Windows, o winget confere o SHA256; no Linux, o setup confere o SHA-512 publicado na mesma versão e recusa o arquivo se não bater. As estatísticas de uso que o app manda para os criadores ficam desligadas.
 - As skills são arquivos fixos (cópias de repositórios públicos e cinco escritas para o kit), sem nada baixado na hora. O que está na pasta `claude/` é exatamente o que vai para o seu computador.

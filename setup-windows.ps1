@@ -9,6 +9,7 @@
   Sem perguntas (automacao): -RemoveMsiNode remove o Node do MSI sem confirmar, a senha do root
   do MariaDB vem de MARIADB_ROOT_PASSWORD, a do PostgreSQL vem de POSTGRES_PASSWORD, e
   -SkipPostgres, -SkipRedis, -SkipT3Code e -SkipLogins pulam essas etapas.
+  O Docker Desktop so entra se voce pedir: -WithDocker.
 #>
 param(
     [ValidateSet('8.2', '8.3', '8.4', '8.5')]
@@ -21,7 +22,8 @@ param(
     [switch]$SkipPostgres,
     [switch]$SkipRedis,
     [switch]$SkipT3Code,
-    [switch]$SkipLogins
+    [switch]$SkipLogins,
+    [switch]$WithDocker
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,6 +43,8 @@ $PgMin = 15
 $MemuraiVersion = [version]'4.1.12'
 $MemuraiSha256 = '80adf35efd2a487410be940ab854a2a248ebaabb5e39c8ee821b3997feb236f5'
 $PythonMin = [version]'3.10'
+# WSL minimo do Docker Desktop
+$WslMin = [version]'2.1.5'
 # MCP oficial da Hostinger: versao fixa (conferida: mantenedor devs_hostinger, sem script de instalacao).
 # Sobe quando o kit sobe; o update-windows.bat aplica.
 $HostingerMcpVersion = '6.11.0'
@@ -62,12 +66,13 @@ function Assert-Sha256([string]$File, [string]$Expected) {
 
 # --source winget: se a origem msstore falhar (ex.: erro de certificado 0x8a15005e), o winget
 # para e pede para escolher a origem, mesmo o pacote existindo so no repositorio winget.
-function Install-WingetPackage([string]$Id, [string]$Custom) {
+function Install-WingetPackage([string]$Id, [string]$Custom, [string[]]$Extra) {
     winget list --id $Id -e --source winget --accept-source-agreements | Out-Null
     if ($LASTEXITCODE -eq 0) { Write-Host "$Id ja instalado"; return }
     $wingetArgs = @('install', '--id', $Id, '-e', '--source', 'winget', '--silent', '--disable-interactivity',
         '--accept-package-agreements', '--accept-source-agreements')
     if ($Custom) { $wingetArgs += @('--custom', $Custom) }
+    if ($Extra) { $wingetArgs += $Extra }
     winget @wingetArgs
     if ($LASTEXITCODE -ne 0) { throw "winget falhou ao instalar $Id (codigo $LASTEXITCODE)" }
 }
@@ -689,6 +694,113 @@ function Get-NativeOutput([string]$Exe, [string[]]$Arguments) {
     try { & $Exe @Arguments 2>$null | Out-String } finally { $ErrorActionPreference = $old }
 }
 
+# --- Docker Desktop (opcional: so com -WithDocker). Os bancos continuam instalados no Windows. ---
+# O Docker roda dentro do WSL2, um Linux que o proprio Windows executa numa maquina virtual.
+function Get-DockerFacts {
+    $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+    $pc = Get-CimInstance Win32_ComputerSystem
+    $win = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    [pscustomobject]@{
+        Build        = [int]$win.CurrentBuildNumber
+        Edition      = $win.EditionID
+        IsClient     = $win.InstallationType -eq 'Client'
+        Hypervisor   = [bool]$pc.HypervisorPresent
+        VirtFirmware = [bool]$cpu.VirtualizationFirmwareEnabled
+        Slat         = [bool]$cpu.SecondLevelAddressTranslationExtensions
+        RamGB        = $pc.TotalPhysicalMemory / 1GB
+        FreeGB       = (Get-PSDrive $env:SystemDrive.TrimEnd(':')).Free / 1GB
+        ServerMode   = "$((Get-CimInstance Win32_Service -Filter "Name='LanmanServer'").StartMode)"
+    }
+}
+
+# Motivo para nao instalar nesta maquina, ou '' se der. Minimos da pagina do Docker para Windows.
+function Get-DockerBlocker($Pc) {
+    if (-not $Pc.IsClient) { return 'o Docker Desktop nao funciona no Windows Server' }
+    # O Windows 11 comeca no build 22000 (o nome no registro continua "Windows 10")
+    if ($Pc.Build -lt 19045) { return "este Windows 10 (build $($Pc.Build)) e antigo para o Docker; atualize para o 22H2 no Windows Update" }
+    if ($Pc.Build -ge 22000 -and $Pc.Build -lt 22631) { return "este Windows 11 (build $($Pc.Build)) e antigo para o Docker; atualize para o 23H2 ou mais novo no Windows Update" }
+    # Com o hypervisor ja ligado (comum no Windows 11) o Windows informa os dois campos do processador como falsos
+    if (-not $Pc.Hypervisor) {
+        if (-not $Pc.VirtFirmware) {
+            return 'a virtualizacao esta desligada na BIOS. Reinicie, entre na BIOS (Del, F2 ou F10 ao ligar), ative "Intel VT-x" ou "AMD SVM" e rode de novo com -WithDocker'
+        }
+        if (-not $Pc.Slat) { return 'este processador nao tem SLAT, que o WSL2 exige' }
+    }
+    if ($Pc.ServerMode -ne 'Auto') { return 'o Docker exige o servico Servidor do Windows. Num PowerShell admin: Set-Service LanmanServer -StartupType Automatic; Start-Service LanmanServer' }
+    if ($Pc.FreeGB -lt 10) { return ('o Docker precisa de 10 GB livres e ha so {0:N1} GB em {1}' -f $Pc.FreeGB, $env:SystemDrive) }
+    ''
+}
+
+# Versao do WSL pelo registro: no Windows 11 sem WSL, o proprio wsl.exe para e espera uma tecla
+function Get-WslVersion {
+    $msi = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Lxss\MSI' -ErrorAction SilentlyContinue
+    if ($msi -and $msi.Version) { [version]$msi.Version }
+}
+
+# Instala ou atualiza o WSL e liga o WSL2. Devolve $true se ja da para usar, $false se falta reiniciar.
+function Enable-Wsl2($Pc) {
+    $current = Get-WslVersion
+    if ($current -and $current -ge $WslMin) {
+        Write-Host "WSL $current ja instalado: nada a fazer"
+    } else {
+        $distros = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' -ErrorAction SilentlyContinue
+        # MSI no lugar do MSIX (que o winget escolheria): o MSIX so termina de instalar no primeiro uso.
+        # Quem decide se deu certo e a versao, abaixo: o winget tambem da erro quando so falta reiniciar.
+        try { Install-WingetPackage 'Microsoft.WSL' -Extra '--installer-type', 'wix' | Out-Host } catch { Write-Host $_.Exception.Message }
+        $new = Get-WslVersion
+        if ($current -and $new -lt $WslMin) {
+            Invoke-Native "$env:SystemRoot\System32\wsl.exe" @('--update', '--web-download') | Out-Null
+            $new = Get-WslVersion
+        }
+        if (-not $new -or $new -lt $WslMin) { throw "o WSL $WslMin ou mais novo nao foi instalado. Num terminal admin: wsl --update --web-download" }
+        Write-Host "WSL $new instalado"
+        # O WSL pode usar metade da memoria do PC. So limita se ninguem usava o WSL antes nem configurou isso.
+        $config = Join-Path $env:USERPROFILE '.wslconfig'
+        if (-not $current -and -not $distros -and -not (Test-Path $config)) {
+            [IO.File]::WriteAllText($config, "# dev-setup: limite de memoria do WSL e do Docker (aumente se precisar)`r`n[wsl2]`r`nmemory=4GB`r`n")
+            Write-Host "WSL limitado a 4 GB de memoria em $config"
+        }
+    }
+
+    $state = "$((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform).State)"
+    if ($state -eq 'EnablePending') { return $false }
+    if ($state -ne 'Enabled') {
+        Write-Host 'Ligando o recurso VirtualMachinePlatform do Windows...'
+        $result = Enable-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -All -NoRestart -WarningAction SilentlyContinue
+        if ($result.RestartNeeded -or -not $Pc.Hypervisor) { return $false }
+    } elseif (-not $Pc.Hypervisor) {
+        throw 'o WSL2 esta ligado, mas o Windows iniciou sem o hypervisor. Reinicie; se continuar, num terminal admin: bcdedit /set hypervisorlaunchtype auto  e reinicie de novo'
+    }
+    $true
+}
+
+function Install-Docker {
+    Step 'Docker Desktop (opcional)'
+    if (-not $WithDocker) { Write-Host 'Nao pedido: pulado (para instalar: setup-windows.bat -WithDocker)'; return }
+    $found = @((Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\Docker Desktop.exe') | Where-Object { Test-Path $_ })
+    $found += @(Get-Command docker.exe -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
+    if ($found) { Write-Host "Docker ja instalado em $($found[0]): nada a fazer"; return }
+
+    $pc = Get-DockerFacts
+    $blocker = Get-DockerBlocker $pc
+    if ($blocker) { throw $blocker }
+    if ($pc.Edition -like 'Core*') { Warn 'o Docker nao lista o Windows Home nos requisitos; pode funcionar, mas sem suporte deles' }
+    if ($pc.RamGB -lt 7) { Warn ('o Docker pede 8 GB de memoria e este PC tem {0:N1} GB: pode ficar lento' -f $pc.RamGB) }
+
+    if (-not (Enable-Wsl2 $pc)) {
+        $script:DockerNext = 'REINICIE o computador e rode de novo: setup-windows.bat -WithDocker'
+        Warn "falta reiniciar para o WSL2 funcionar. $($script:DockerNext)"
+        return
+    }
+    # O pacote do winget passaria --accept-license. Trocando os argumentos, quem aceita a licenca e a
+    # pessoa, na primeira abertura. E para a maquina toda, entao instala de um terminal admin.
+    Install-WingetPackage 'Docker.DockerDesktop' -Extra '--override', 'install --quiet --backend=wsl-2 --no-windows-containers'
+    $script:DockerNext = 'abra o "Docker Desktop" no menu Iniciar e aceite a licenca; depois teste: docker run --rm hello-world'
+    Write-Host 'Docker Desktop instalado. Ele e gratis para uso pessoal, estudo e empresas pequenas (menos de 250'
+    Write-Host 'funcionarios E menos de US$ 10 milhoes por ano); fora disso, e pago.'
+}
+
 # Git e GitHub CLI: o Claude cria o repositorio privado do projeto e envia o codigo (skill hostinger-demo)
 function Install-GitTools {
     Step 'Git e GitHub CLI (repositorio dos projetos no GitHub)'
@@ -886,6 +998,7 @@ try {
     Install-GitTools
     Install-HostingerMcp
     Install-T3Code
+    try { Install-Docker } catch { Warn "Docker nao instalado: $($_.Exception.Message)" }
     Connect-Accounts
 
     Send-EnvironmentChange
@@ -918,6 +1031,10 @@ try {
     Write-Host '           o repositorio privado no GitHub e o site de demonstracao na Hostinger'
     if (-not $SkipT3Code) {
         Write-Host '  T3 Code: procure "T3 Code" no menu Iniciar. Faca login no Claude antes: claude auth login'
+    }
+    if ($script:DockerNext) {
+        Write-Host "  Docker:  $($script:DockerNext)"
+        Write-Host '           as portas 3306, 5432 e 6379 ja sao dos bancos do Windows: no compose.yaml use outra, ex. "127.0.0.1:5433:5432"'
     }
     $freeAfter = (Get-PSDrive $env:SystemDrive.TrimEnd(':')).Free
     Write-Host ('  Disco:   o setup ocupou cerca de {0:N1} GB agora; restam {1:N1} GB livres em {2}' -f

@@ -1,6 +1,7 @@
 @echo off
 rem Ambiente de desenvolvimento no Windows: PHP corrigido + Composer, Node 22/24/26 (nvm) + pnpm, MariaDB,
 rem PostgreSQL, Redis (Memurai), Python, Claude Code com as skills e regras do dev-setup, e T3 Code (pule com -SkipT3Code).
+rem Docker Desktop so se voce pedir:  setup-windows.bat -WithDocker
 rem Uso: duplo clique, ou  setup-windows.bat -PhpBranch 8.5 -NodeDefault 26
 setlocal
 rem Pastas do Windows na frente do PATH desta janela: se o PATH da maquina estiver vazio ou sem o
