@@ -7,7 +7,8 @@
     .\setup-windows.ps1 -PhpBranch 8.5 -NodeDefault 26
 
   Sem perguntas (automacao): -RemoveMsiNode remove o Node do MSI sem confirmar, a senha do root
-  do MariaDB vem de MARIADB_ROOT_PASSWORD, -SkipT3Code e -SkipLogins pulam essas etapas.
+  do MariaDB vem de MARIADB_ROOT_PASSWORD, a do PostgreSQL vem de POSTGRES_PASSWORD, e
+  -SkipPostgres, -SkipRedis, -SkipT3Code e -SkipLogins pulam essas etapas.
 #>
 param(
     [ValidateSet('8.2', '8.3', '8.4', '8.5')]
@@ -17,6 +18,8 @@ param(
     [string]$PhpRoot = 'C:\php',
     [string]$ClaudeHome = (Join-Path $env:USERPROFILE '.claude'),
     [switch]$RemoveMsiNode,
+    [switch]$SkipPostgres,
+    [switch]$SkipRedis,
     [switch]$SkipT3Code,
     [switch]$SkipLogins
 )
@@ -29,6 +32,14 @@ $ProgressPreference = 'SilentlyContinue'
 $PhpMinFixed = @{ '8.2' = '8.2.35'; '8.3' = '8.3.36'; '8.4' = '8.4.27'; '8.5' = '8.5.12' }
 # Banco ja instalado so serve a partir das linhas com suporte em out/2026 (LTS)
 $DbMin = @{ MariaDB = [version]'10.11'; MySQL = [version]'8.4' }
+# PostgreSQL: ramo que o setup instala (suporte ate nov/2030) e o mais antigo que ainda tem suporte
+$PgMajor = 18
+$PgMin = 15
+# O Redis nao tem versao oficial para Windows; o Memurai Developer e compativel (4.1.12 = Redis 7.2).
+# Vem do site do fabricante porque o do winget (4.1.2) nao tem a correcao da CVE-2025-49844.
+# O hash foi tirado do MSI baixado de la, com a assinatura digital da Janea Systems conferida.
+$MemuraiVersion = [version]'4.1.12'
+$MemuraiSha256 = '80adf35efd2a487410be940ab854a2a248ebaabb5e39c8ee821b3997feb236f5'
 $PythonMin = [version]'3.10'
 # MCP oficial da Hostinger: versao fixa (conferida: mantenedor devs_hostinger, sem script de instalacao).
 # Sobe quando o kit sobe; o update-windows.bat aplica.
@@ -210,6 +221,7 @@ function Test-PhpConfig {
     foreach ($m in 'mysqli', 'pdo_mysql', 'mbstring', 'intl') {
         if ($modules -notcontains $m) { Warn "extensao $m nao esta ativa no PHP $($script:PhpExe)" }
     }
+    if (-not $SkipPostgres) { Enable-PhpPgsql }
     # Mitigacao que o PHP recomendou em 23/10/2026 para a CVE-2026-115560 (ainda sem release)
     if ("$(& $script:PhpExe -r "echo ini_get('session.upload_progress.enabled');")" -ne '1') { return }
     $ini = "$(& $script:PhpExe -r 'echo php_ini_loaded_file();')"
@@ -219,6 +231,23 @@ function Test-PhpConfig {
     } else {
         Warn "adicione 'session.upload_progress.enabled = 0' ao php.ini ($ini) para mitigar a CVE-2026-115560"
     }
+}
+
+# pgsql e pdo_pgsql ja vem na pasta do PHP, desligadas. Liga no php.ini deste setup, novo ou antigo.
+function Enable-PhpPgsql {
+    $modules = & $script:PhpExe -m
+    $off = @('pgsql', 'pdo_pgsql' | Where-Object { $modules -notcontains $_ })
+    if (-not $off) { return }
+    $ini = "$(& $script:PhpExe -r 'echo php_ini_loaded_file();')"
+    if ($ini -and $script:PhpExe.StartsWith($PhpRoot.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        $text = [IO.File]::ReadAllText($ini)
+        foreach ($ext in $off) { $text = $text -replace "(?m)^;extension=$ext(?=\r?$)", "extension=$ext" }
+        [IO.File]::WriteAllText($ini, $text)
+        $modules = & $script:PhpExe -m
+        $off = @($off | Where-Object { $modules -notcontains $_ })
+    }
+    if ($off) { Warn "para usar PostgreSQL no PHP, ative no php.ini ($ini): extension=$($off -join ', extension=')" }
+    else { Write-Host 'Extensoes pgsql e pdo_pgsql ativas no PHP' }
 }
 
 # Pacotes globais instalados com o Node do MSI (ficam em %APPDATA%\npm\node_modules)
@@ -382,10 +411,21 @@ function Find-OtherDbServer {
     }
 }
 
-function Test-DbLocalOnly {
-    $open = Get-NetTCPConnection -LocalPort 3306 -State Listen -ErrorAction SilentlyContinue |
+function Test-DbLocalOnly([int]$Port = 3306, [string]$Setting = 'bind-address=127.0.0.1') {
+    $open = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
         Where-Object { $_.LocalAddress -in '0.0.0.0', '::' }
-    if ($open) { Warn 'o banco aceita conexoes de outros computadores; para so local, use bind-address=127.0.0.1 na config dele' }
+    if ($open) { Warn "o banco da porta $Port aceita conexoes de outros computadores; para so local, use $Setting na config dele" }
+}
+
+# Senha de administrador do banco: da variavel de ambiente (automacao) ou digitada sem aparecer na tela
+function Read-DbPassword([string]$EnvName, [string]$Prompt) {
+    $password = [Environment]::GetEnvironmentVariable($EnvName)
+    if (-not $password) {
+        $secure = Read-Host $Prompt -AsSecureString
+        $password = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+    }
+    if (-not $password) { throw 'Senha vazia' }
+    $password
 }
 
 function Install-MariaDB {
@@ -405,12 +445,7 @@ function Install-MariaDB {
             return
         }
 
-        $password = $env:MARIADB_ROOT_PASSWORD
-        if (-not $password) {
-            $secure = Read-Host 'Escolha a senha do root do MariaDB' -AsSecureString
-            $password = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
-        }
-        if (-not $password) { throw 'Senha vazia' }
+        $password = Read-DbPassword 'MARIADB_ROOT_PASSWORD' 'Escolha a senha do root do MariaDB'
 
         # Instalacao silenciosa so cria o servico com SERVICENAME. A senha de instalacao e
         # descartavel (fica no log do winget) e e trocada logo abaixo via stdin.
@@ -449,6 +484,113 @@ function Install-MariaDB {
 
     Set-PathEntry $binDir
     Write-Host "MariaDB rodando (servico 'MariaDB', 127.0.0.1:3306)"
+}
+
+# Outro PostgreSQL ja instalado: primeiro quem escuta na 5432, depois servicos (pg_ctl.exe)
+function Find-OtherPostgres {
+    $listen = Get-NetTCPConnection -LocalPort 5432 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($listen) {
+        $proc = Get-Process -Id $listen.OwningProcess
+        return [pscustomobject]@{ Exe = $proc.Path; Where = "processo $($proc.Name) na porta 5432"; Running = $true }
+    }
+    $svc = Get-CimInstance Win32_Service | Where-Object { $_.PathName -match 'pg_ctl\.exe' } | Select-Object -First 1
+    if ($svc) {
+        $pgCtl = [regex]::Match($svc.PathName, '^"?([^"]+?\.exe)').Groups[1].Value
+        return [pscustomobject]@{ Exe = (Join-Path (Split-Path $pgCtl) 'postgres.exe'); Where = "servico $($svc.Name)"; Running = ($svc.State -eq 'Running') }
+    }
+}
+
+# Troca a senha descartavel da instalacao pela escolhida e deixa o banco so local. Vai por stdin, com
+# aspas, barra e acentos como \XXXX (U&'...'): o PowerShell 5.1 manda ASCII e trocaria acento por "?".
+function Set-PostgresConfig([string]$Psql, [string]$Bootstrap, [string]$Password, [int]$Port = 5432) {
+    $escaped = [regex]::Replace($Password, '[^ -~]|[\\'']', { param($m) '\{0:X4}' -f [int][char]$m.Value })
+    $env:PGPASSWORD = $Bootstrap
+    try {
+        "ALTER USER postgres PASSWORD U&'$escaped';`nALTER SYSTEM SET listen_addresses = 'localhost';" |
+            & $Psql -X -q -w -h 127.0.0.1 -p $Port -U postgres -d postgres -v ON_ERROR_STOP=1
+        if ($LASTEXITCODE -ne 0) { throw 'nao consegui definir a senha do usuario postgres' }
+    } finally { Remove-Item env:PGPASSWORD }
+}
+
+function Install-Postgres {
+    Step "PostgreSQL $PgMajor"
+    if ($SkipPostgres) { Write-Host 'Pulado (-SkipPostgres)'; return }
+    $name = "postgresql-x64-$PgMajor"
+    $dataDir = Join-Path $env:ProgramFiles "PostgreSQL\$PgMajor\data"
+    $svc = Get-CimInstance Win32_Service -Filter "Name='$name'"
+    if (-not $svc) {
+        $other = Find-OtherPostgres
+        if ($other) {
+            if (-not $other.Exe -or (Split-Path $other.Exe -Leaf) -ne 'postgres.exe') {
+                throw "a porta 5432 ja esta em uso ($($other.Where)). Se for um PostgreSQL do Docker, ele ja serve"
+            }
+            if ((Get-NativeOutput $other.Exe @('--version')) -notmatch '\(PostgreSQL\)\s+(\d+)') { throw "nao consegui ler a versao de $($other.Exe)" }
+            $major = [int]$Matches[1]
+            Write-Host "PostgreSQL $major ja instalado ($($other.Where)): nada a fazer"
+            if ($major -lt $PgMin) { Warn "o PostgreSQL $major nao recebe mais correcoes; atualize para o $PgMin ou mais novo" }
+            if (-not $other.Running) { Warn 'esse banco esta parado; inicie o servico antes de usar' }
+            Test-DbLocalOnly 5432 "listen_addresses = 'localhost'"
+            return
+        }
+        # Dados de uma instalacao anterior: o instalador reaproveita a pasta, com a senha antiga
+        if (Test-Path (Join-Path $dataDir 'PG_VERSION')) {
+            throw "ha dados de um PostgreSQL $PgMajor antigo em $dataDir. Guarde ou apague essa pasta e rode de novo"
+        }
+
+        $password = Read-DbPassword 'POSTGRES_PASSWORD' 'Escolha a senha do usuario postgres (PostgreSQL)'
+        # Sem o pgAdmin (~800 MB). A senha de instalacao e descartavel, como no MariaDB.
+        $bootstrap = [guid]::NewGuid().ToString('N')
+        Install-WingetPackage "PostgreSQL.PostgreSQL.$PgMajor" ("--superpassword $bootstrap --servicename $name " +
+            '--serverport 5432 --disable-components pgAdmin,stackbuilder')
+        $svc = Get-CimInstance Win32_Service -Filter "Name='$name'"
+        if (-not $svc) { throw "PostgreSQL instalado sem o servico $name. Desinstale e rode de novo" }
+    }
+
+    # Ex.: "C:\Program Files\PostgreSQL\18\bin\pg_ctl.exe" runservice -N "postgresql-x64-18" -D "..." -w
+    $binDir = Split-Path ([regex]::Match($svc.PathName, '^"?([^"]+?\.exe)').Groups[1].Value)
+    if ((Get-Service $name).Status -ne 'Running') { Start-Service $name }
+    elseif (-not $bootstrap) { Write-Host 'PostgreSQL ja instalado e rodando: nada a fazer' }
+    if ($bootstrap) {
+        try { Set-PostgresConfig (Join-Path $binDir 'psql.exe') $bootstrap $password }
+        catch { throw "$($_.Exception.Message). Desinstale o PostgreSQL $PgMajor, apague $dataDir e rode de novo" }
+        Restart-Service $name
+    }
+    Set-PathEntry $binDir
+    Test-DbLocalOnly 5432 "listen_addresses = 'localhost'"
+    Write-Host "PostgreSQL rodando (servico '$name', localhost:5432)"
+}
+
+# Memurai Developer: gratis so para desenvolvimento e teste, e para sozinho depois de 10 dias ligado
+function Install-Redis {
+    Step "Redis (Memurai Developer $MemuraiVersion, compativel)"
+    if ($SkipRedis) { Write-Host 'Pulado (-SkipRedis)'; return }
+    $svc = Get-CimInstance Win32_Service -Filter "Name='Memurai'"
+    if (-not $svc) {
+        $listen = Get-NetTCPConnection -LocalPort 6379 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($listen) {
+            Write-Host "Ja ha um servidor na porta 6379 (processo $((Get-Process -Id $listen.OwningProcess).Name)): nada a fazer"
+            Test-DbLocalOnly 6379 'bind 127.0.0.1'
+            return
+        }
+        $msi = Join-Path $Temp "Memurai-Developer-v$MemuraiVersion.msi"
+        $Web.DownloadFile("https://dist.memurai.com/releases/Memurai-Developer/$MemuraiVersion/Memurai-Developer-v$MemuraiVersion.msi", $msi)
+        Assert-Sha256 $msi $MemuraiSha256
+        # So local: sem a regra de firewall que o instalador criaria
+        $proc = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart ADD_FIREWALL_RULE=0" -Wait -PassThru
+        if ($proc.ExitCode -notin 0, 3010) { throw "o instalador do Memurai falhou (codigo $($proc.ExitCode))" }
+        $svc = Get-CimInstance Win32_Service -Filter "Name='Memurai'"
+        if (-not $svc) { throw 'Memurai instalado sem o servico Memurai' }
+        Update-SessionEnv
+    } else {
+        $exe = [regex]::Match($svc.PathName, '^"?([^"]+?\.exe)').Groups[1].Value
+        $current = [version](Get-Item $exe).VersionInfo.FileVersion
+        if ($current -lt $MemuraiVersion) {
+            Warn "Memurai $current desatualizado (o kit usa o $MemuraiVersion, com correcoes de seguranca). Desinstale ele e rode de novo"
+        }
+    }
+    if ((Get-Service Memurai).Status -ne 'Running') { Start-Service Memurai }
+    Test-DbLocalOnly 6379 'bind 127.0.0.1'
+    Write-Host "Redis rodando (servico 'Memurai', 127.0.0.1:6379)"
 }
 
 # O python.exe em WindowsApps e so o atalho que abre a Microsoft Store
@@ -725,6 +867,7 @@ try {
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
         [Security.Principal.WindowsBuiltInRole]::Administrator)
     if (-not $admin) { throw 'Rode como administrador (use o setup-windows.bat)' }
+    $freeBefore = (Get-PSDrive $env:SystemDrive.TrimEnd(':')).Free
     Repair-SystemPath
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'winget nao encontrado: instale o "App Installer" pela Microsoft Store' }
     if ($NodeMajors -notcontains $NodeDefault) { throw "NodeDefault ($NodeDefault) precisa estar em NodeMajors" }
@@ -733,6 +876,10 @@ try {
     Install-Node
     Install-Pnpm
     Install-MariaDB
+    # A Hostinger compartilhada nao tem estes dois: se um falhar, avisa e o setup continua
+    foreach ($extra in 'Install-Postgres', 'Install-Redis') {
+        try { & $extra } catch { Warn "$extra nao terminou: $($_.Exception.Message)." }
+    }
     Install-Python
     Install-ClaudeCode
     Install-ClaudeKit
@@ -763,6 +910,8 @@ try {
     Write-Host '  MariaDB: mariadb -u root -p'
     Write-Host '  Banco e usuario no estilo da Hostinger (hPanel cria os dois):'
     Write-Host "    mariadb -u root -p -e `"CREATE DATABASE app; CREATE USER 'app'@'localhost' IDENTIFIED BY 'troque-isto'; GRANT ALL ON app.* TO 'app'@'localhost';`""
+    if (-not $SkipPostgres) { Write-Host '  Postgres: psql -U postgres        (localhost:5432)' }
+    if (-not $SkipRedis) { Write-Host '  Redis:   memurai-cli ping         (localhost:6379; se parar: Restart-Service Memurai, como admin)' }
     Write-Host '  Claude:  abra o terminal na pasta de qualquer projeto e digite claude'
     Write-Host "           as skills ($ClaudeHome\skills) e as regras ($ClaudeHome\CLAUDE.md) ja vem carregadas"
     Write-Host '  Projeto novo: peca ao Claude "quero fazer um site para ..."; ele pergunta, cria o projeto,'
@@ -770,6 +919,9 @@ try {
     if (-not $SkipT3Code) {
         Write-Host '  T3 Code: procure "T3 Code" no menu Iniciar. Faca login no Claude antes: claude auth login'
     }
+    $freeAfter = (Get-PSDrive $env:SystemDrive.TrimEnd(':')).Free
+    Write-Host ('  Disco:   o setup ocupou cerca de {0:N1} GB agora; restam {1:N1} GB livres em {2}' -f
+        ([Math]::Max([double]0, $freeBefore - $freeAfter) / 1GB), ($freeAfter / 1GB), $env:SystemDrive)
     if ($LogFile) { Stop-Transcript | Out-Null }
 } catch {
     Write-Host "`nERRO: $($_.Exception.Message)" -ForegroundColor Red

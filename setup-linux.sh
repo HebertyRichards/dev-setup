@@ -8,6 +8,7 @@
 #   PHP_BRANCH=8.5 bash setup-linux.sh  # outro ramo do PHP (8.2, 8.3, 8.4 ou 8.5)
 #   NODE_DEFAULT=26 bash setup-linux.sh # outra versao padrao do Node
 #   CLAUDE_HOME=/outra/pasta bash setup-linux.sh  # onde vao as skills (padrao: ~/.claude)
+#   SKIP_POSTGRES=1 SKIP_REDIS=1 bash setup-linux.sh  # nao instala o PostgreSQL / o Redis
 #   SKIP_T3CODE=1 bash setup-linux.sh   # nao instala o T3 Code
 #   SKIP_LOGINS=1 bash setup-linux.sh   # nao pergunta pelos logins (automacao)
 set -euo pipefail
@@ -223,6 +224,14 @@ php_check_modules() {
   done
 }
 
+# Extensao do PostgreSQL. Fora do install_php_* para valer tambem num PHP que ja estava instalado.
+php_pgsql() {
+  if grep -qix pdo_pgsql <<<"$(php -m)"; then return 0; fi
+  if [ "$PM" = apt ] && pkg_installed "php${PHP_BRANCH}-cli"; then install_missing "php${PHP_BRANCH}-pgsql" || true
+  elif [ "$PM" = dnf ] && pkg_installed php-cli; then install_missing php-pgsql || true; fi
+  grep -qix pdo_pgsql <<<"$(php -m)" || warn "extensao pdo_pgsql nao esta ativa no PHP (so faz falta em projeto com PostgreSQL)"
+}
+
 install_composer() {
   if command -v composer >/dev/null 2>&1; then
     echo "Composer ja instalado em $(command -v composer): nada a fazer"
@@ -250,10 +259,11 @@ db_supported() {  # $1 = saida do "mysqld --version"
   fi
 }
 
-db_listen_check() {
+db_listen_check() {  # $1 = porta, $2 = o que por na config para ficar so local
+  local port="${1:-3306}" setting="${2:-bind-address = 127.0.0.1}"
   command -v ss >/dev/null 2>&1 || return 0
-  if ss -ltnH 'sport = :3306' 2>/dev/null | awk '{print $4}' | grep -qE '^(0\.0\.0\.0|\*|\[::\]):3306$'; then
-    warn "o banco aceita conexoes de outros computadores; para so local, use bind-address = 127.0.0.1"
+  if ss -ltnH "sport = :$port" 2>/dev/null | awk '{print $4}' | grep -qE "^(0\.0\.0\.0|\*|\[::\]):$port\$"; then
+    warn "o banco da porta $port aceita conexoes de outros computadores; para so local, use $setting"
   fi
 }
 
@@ -294,6 +304,63 @@ bind-address = 127.0.0.1"
   fi
   ensure_service mariadb "$changed"
   [ "$changed" = 1 ] || echo "MariaDB ja configurado: nada a fazer"
+}
+
+# --- PostgreSQL e Redis -------------------------------------------------------
+# A Hostinger compartilhada nao tem estes dois: se um falhar, so avisa e o setup continua. Vem da
+# distro, que mantem as correcoes, e ja nascem escutando so em localhost.
+port_in_use() { command -v ss >/dev/null 2>&1 && [ -n "$(ss -ltnH "sport = :$1" 2>/dev/null)" ]; }
+
+# RHEL/Alma/Rocky 8 e 9: a versao padrao da distro e antiga; escolhe outra (modulo) antes de instalar
+enable_el_module() {  # $1 = modulo:versao
+  $SUDO dnf module enable -y "$1" || warn "nao consegui ativar o modulo $1; vai a versao padrao da distro"
+}
+
+install_postgres() {
+  local pkg=postgresql el
+  if [ "${SKIP_POSTGRES:-0}" = 1 ]; then echo "pulado (SKIP_POSTGRES=1)"; return 0; fi
+  [ "$PM" = apt ] || pkg=postgresql-server
+  if ! pkg_installed "$pkg"; then
+    # Instalado por fora (repositorio do PostgreSQL, Docker, manual): nao mexe
+    if port_in_use 5432 || compgen -G '/usr/lib/postgresql/*/bin/postgres' >/dev/null ||
+       compgen -G '/usr/pgsql-*/bin/postgres' >/dev/null; then
+      echo "Ja ha um PostgreSQL (ou outro programa na porta 5432): nada a fazer"
+      db_listen_check 5432 "listen_addresses = 'localhost'"
+      return 0
+    fi
+    if [ "$PM" = dnf ]; then
+      el="$(rpm -E %rhel)"
+      case "$el" in 8 | 9) enable_el_module postgresql:16 ;; esac
+    fi
+  fi
+  install_missing "$pkg" || return 1
+  # No dnf os dados sao criados a parte. scram no lugar do ident: usuario e senha por 127.0.0.1, como nos apps
+  if [ "$PM" = dnf ] && ! $SUDO test -s /var/lib/pgsql/data/PG_VERSION; then
+    $SUDO env PGSETUP_INITDB_OPTIONS="--auth-host=scram-sha-256" postgresql-setup --initdb || return 1
+  fi
+  ensure_service postgresql || return 1
+  db_listen_check 5432 "listen_addresses = 'localhost'"
+}
+
+install_redis() {
+  local pkg=redis-server svc=redis-server el
+  if [ "${SKIP_REDIS:-0}" = 1 ]; then echo "pulado (SKIP_REDIS=1)"; return 0; fi
+  if [ "$PM" = dnf ]; then
+    # Fedora e RHEL 10 trocaram o Redis pelo Valkey, que e compativel
+    el="$(rpm -E %rhel)"
+    case "$el" in 8 | 9) pkg=redis; svc=redis ;; *) pkg=valkey; svc=valkey ;; esac
+  fi
+  if ! pkg_installed "$pkg"; then
+    if port_in_use 6379; then
+      echo "Ja ha um servidor na porta 6379: nada a fazer"
+      db_listen_check 6379 "bind 127.0.0.1"
+      return 0
+    fi
+    case "${el:-}" in 8) enable_el_module redis:6 ;; 9) enable_el_module redis:7 ;; esac
+  fi
+  install_missing "$pkg" || return 1
+  ensure_service "$svc" || return 1
+  db_listen_check 6379 "bind 127.0.0.1"
 }
 
 # --- Node via nvm (por usuario) -----------------------------------------------
@@ -598,6 +665,9 @@ install_t3code_app() {
 }
 
 # --- main ---------------------------------------------------------------------
+disk_free_mb() { df -Pm / "$TARGET_HOME" | awk 'NR > 1 && !seen[$1]++ {s += $4} END {print s}'; }
+FREE_BEFORE="$(disk_free_mb)"
+
 log "Distro: ${PRETTY_NAME:-?} | gerenciador: $PM | Node vai para o usuario: $TARGET_USER"
 
 log "Ferramentas basicas (curl, git, unzip, python3...)"
@@ -619,6 +689,13 @@ install_composer
 log "Banco de dados (MariaDB)"
 install_mariadb
 
+log "PostgreSQL"
+install_postgres || warn "o PostgreSQL nao ficou pronto; veja as mensagens acima"
+[ "${SKIP_POSTGRES:-0}" = 1 ] || php_pgsql
+
+log "Redis (ou Valkey, compativel)"
+install_redis || warn "o Redis nao ficou pronto; veja as mensagens acima"
+
 log "Node.js ${NODE_MAJORS} (padrao ${NODE_DEFAULT}) via nvm ${NVM_VERSION} + pnpm"
 install_node
 
@@ -636,10 +713,18 @@ install_t3code
 log "Contas: Claude, GitHub e Hostinger"
 connect_accounts
 
+PG_HELP="sudo -u postgres psql   (entra pelo usuario do sistema, sem senha; localhost:5432)"
+[ "${SKIP_POSTGRES:-0}" != 1 ] || PG_HELP="pulado"
+if [ "${SKIP_REDIS:-0}" = 1 ]; then REDIS_HELP="pulado"
+elif command -v redis-cli >/dev/null 2>&1; then REDIS_HELP="redis-cli ping   (localhost:6379)"
+else REDIS_HELP="valkey-cli ping   (localhost:6379)"; fi
+
 log "Pronto"
 cat <<EOF
   PHP:      $(php -r 'echo PHP_VERSION;')   (servidor local: php -S localhost:8000)
   MariaDB:  sudo mariadb   (root entra pelo usuario do sistema, sem senha)
+  Postgres: $PG_HELP
+  Redis:    $REDIS_HELP
   Node:     abra um terminal novo (ou: source ~/.bashrc) e use: nvm use 22|24|26
   pnpm:     pnpm install | pnpm add <pacote> | pnpm add -g <pacote>   (no lugar do npm)
             Hostinger usa pnpm quando o projeto tem pnpm-lock.yaml; fixe a versao no
@@ -659,3 +744,6 @@ if command -v t3code >/dev/null 2>&1 || [ -x "$TARGET_HOME/.local/bin/t3code" ];
             no Claude num terminal: claude auth login
 EOF
 fi
+FREE_AFTER="$(disk_free_mb)"
+awk -v a="$FREE_BEFORE" -v b="$FREE_AFTER" 'BEGIN {u = a - b; if (u < 0) u = 0
+  printf "  Disco:    o setup ocupou cerca de %.1f GB agora; restam %.1f GB livres\n", u / 1024, b / 1024}'

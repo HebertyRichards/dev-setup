@@ -33,6 +33,7 @@ Na prática, ele instala estas coisas e já deixa tudo configurado e conversando
 - **Node.js**, para sistemas e sites em JavaScript;
 - **pnpm**, que baixa as "peças" que os projetos usam;
 - **MariaDB**, o banco de dados onde o site guarda as informações;
+- **PostgreSQL** e **Redis**, para projetos que usam esses dois (na Hostinger, só no VPS);
 - **Claude Code**, o assistente que programa com você no terminal, já com **38 skills** e regras de segurança e design (veja a [seção 9](#9-claude-code-com-skills-prontas));
 - **Python**, que roda as ferramentas dessas skills;
 - **T3 Code**, uma janela para conversar com o Claude Code sem depender do terminal, com os projetos e as conversas numa lista ao lado (veja a [seção 10](#10-t3-code-o-claude-numa-janela-com-projetos-e-conversas)).
@@ -55,6 +56,8 @@ Para atualizar depois, há um comando que baixa a versão nova e já aplica no c
 | **nvm** | Uma "caixa de marchas" do Node: deixa várias versões instaladas e você escolhe qual usar. | — |
 | **pnpm** | O "entregador de peças" do Node. Usamos ele **no lugar do npm** porque é mais rápido e gasta menos disco. | a mais nova (hoje 12.x) |
 | **MariaDB** | O banco de dados: um "arquivo gigante e organizado" onde o site guarda usuários, pedidos etc. É compatível com o MySQL da Hostinger. | a da distro / do winget |
+| **PostgreSQL** | Outro banco de dados, concorrente do MySQL/MariaDB. Só faz falta se o projeto for publicado com ele. | 18 no Windows / o da distro no Linux |
+| **Redis** | Uma "memória rápida" para cache, filas e sessões. O Redis não tem versão oficial para Windows, então lá o setup instala o **Memurai Developer**, compatível com ele. | Memurai 4.1.12 (= Redis 7.2) no Windows / o da distro no Linux (no Fedora e no Alma/Rocky 10, o Valkey, compatível) |
 | **Claude Code** | O assistente de programação que roda no terminal: você pede em português e ele escreve, revisa e explica o código. | a mais nova |
 | **Skills do Claude** | "Manuais de especialista" que o Claude consulta sozinho quando o assunto aparece: segurança, banco de dados, design etc. | 38 skills (lista na seção 9) |
 | **Python** | Roda as pequenas ferramentas que vêm junto com as skills. | 3.14 no Windows / o da distro no Linux |
@@ -81,6 +84,7 @@ O script **recusa** instalar um PHP abaixo destas versões, que corrigem as falh
 - Ser administrador do computador (o Windows vai pedir permissão na tela).
 - O **winget**, que já vem no Windows atualizado. Para conferir, abra o "Prompt de Comando" e digite `winget --version`. Se aparecer um número, está ok; se não, instale o "Instalador de Aplicativo" pela Microsoft Store.
 - Se você usa **XAMPP** ou outro MySQL antigo, desligue-o antes: ele ocupa a mesma "porta" (3306) e o setup para avisando a versão.
+- Uns **10 GB livres** no disco: o setup ocupa cerca de 4 GB, e sobra espaço para os downloads e os projetos.
 
 **Linux**
 - Ubuntu 22.04/24.04, Debian 11/12/13, AlmaLinux/Rocky 8 a 10 ou Fedora.
@@ -94,6 +98,8 @@ O setup **confere antes de instalar**. Se a peça já existe numa versão aceita
 | PHP | é do ramo escolhido (8.4 por padrão) e da versão corrigida ou acima: 8.2.35, 8.3.36, 8.4.27 ou 8.5.12 | instala o próprio |
 | Composer | o comando `composer` existe | instala |
 | Banco de dados | MariaDB 10.11+ ou MySQL 8.4+ | para com erro dizendo a versão encontrada (não instala um segundo banco na mesma porta) |
+| PostgreSQL | já existe um instalado ou a porta 5432 está em uso | instala; se der erro, só avisa e o resto continua |
+| Redis | já existe um servidor na porta 6379 | instala; se der erro, só avisa e o resto continua |
 | Node | o nvm já tem as versões pedidas | instala só as que faltam (o Node antigo do instalador MSI continua sendo oferecido para remoção) |
 | pnpm | já existe o pnpm standalone | instala |
 | Python | 3.10 ou mais novo | Windows: instala o 3.14; Linux: avisa |
@@ -140,9 +146,10 @@ Para pegar atualizações no futuro, use o [comando de atualizar](#atualizar-o-d
 1. Dê **dois cliques** em `setup-windows.bat`.
 2. O Windows pergunta *"Deseja permitir que este aplicativo faça alterações?"*. Clique em **Sim**. Isso é necessário porque ele instala programas.
    - Se aparecer *"O Windows protegeu o computador"*, é só porque o arquivo veio da internet. Clique em **Mais informações** e depois em **Executar assim mesmo**.
-3. Uma janela preta mostra o progresso. Ela pode fazer **duas perguntas**:
+3. Uma janela preta mostra o progresso. Ela pode fazer **três perguntas**:
    - *"Remover agora? [s/N]"*: aparece se você já tinha o Node instalado do jeito antigo. Digite `s` e Enter. Os pacotes que você tinha instalado são refeitos com pnpm.
    - *"Escolha a senha do root do MariaDB"*: invente uma senha para o banco de dados e **anote**. Por segurança, o que você digita não aparece na tela.
+   - *"Escolha a senha do usuario postgres (PostgreSQL)"*: a mesma coisa, para o outro banco.
 4. No final aparece **"==> Pronto"** com um resumo. Aperte qualquer tecla para fechar.
 5. **Abra um terminal novo** antes de usar. O terminal que já estava aberto não "enxerga" o que foi instalado.
 
@@ -152,16 +159,18 @@ Se aparecer **ERRO** em vermelho, veja a [seção 12](#12-deu-problema-peça-aju
 <summary>Detalhes técnicos: o que o script faz no Windows</summary>
 
 1. **PHP**: baixa a última build NTS x64 do ramo em `downloads.php.net`, confere o SHA256 e extrai em `C:\php\8.4`. Instala o Visual C++ 2015-2022 se estiver faltando.
-2. **php.ini**: é gerado a partir do `php.ini-development`, com estas extensões ativas: curl, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, sodium e zip.
+2. **php.ini**: é gerado a partir do `php.ini-development`, com estas extensões ativas: curl, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, sodium e zip. As do PostgreSQL (pgsql e pdo_pgsql) são ligadas também num `php.ini` antigo do setup.
 3. **Composer**: `composer.phar` (SHA256 conferido) e `composer.bat` ficam na mesma pasta do PHP.
 4. **PATH do PHP**: `C:\php\8.4` entra no começo do PATH da máquina, para ganhar de PHPs antigos (XAMPP etc.). O script avisa se achar outro `php.exe`.
 5. **Node**: se houver Node do MSI, o script anota os pacotes globais do npm e o remove. Depois instala o nvm-windows pelo winget e a última versão de cada linha (22, 24 e 26), conforme o `nodejs.org`.
 6. **pnpm**: se não houver um pnpm standalone, instala pelo instalador oficial (`get.pnpm.io/install.ps1`), que confere o checksum do programa. Não usa o winget porque o pacote `pnpm.pnpm` é só do usuário e o winget recusa instalá-lo de um terminal de administrador. Define `PNPM_HOME=%LOCALAPPDATA%\pnpm` e põe `%LOCALAPPDATA%\pnpm\bin` no PATH do usuário. Os globais que existiam no npm são reinstalados com `pnpm add -g`.
 7. **MariaDB**: instala pelo winget como serviço `MariaDB` na porta 3306, com cache de 256 MB (leve). A senha temporária de instalação é trocada pela sua, que vai pela entrada padrão e não aparece em log. O banco fica limitado a `bind-address=127.0.0.1`.
-8. **Python**: se não houver um `python.exe` de verdade (o de `WindowsApps` é só o atalho da Store), instala o `Python.Python.3.14` pelo winget, com o Python no PATH.
-9. **Claude Code**: se o comando `claude` não existir, baixa o instalador oficial (`claude.ai/install.ps1`), que confere o SHA256 do programa e instala em `%USERPROFILE%\.local\bin`. Avisa se faltar o Git.
-10. **Skills e regras**: copia `claude\skills\*` para `%USERPROFILE%\.claude\skills\` e grava o bloco de `claude\CLAUDE.md` no `%USERPROFILE%\.claude\CLAUDE.md`. Detalhes na [seção 9](#9-claude-code-com-skills-prontas).
-11. **T3 Code**: instala o `T3Tools.T3Code` pelo winget, que confere o SHA256 do instalador, e desliga as estatísticas de uso (variável de usuário `T3CODE_TELEMETRY_ENABLED=false`, só se ainda não existir). É a última etapa: se falhar, aparece um AVISO e o resto continua instalado. Depois, o próprio app se atualiza.
+8. **PostgreSQL**: instala o `PostgreSQL.PostgreSQL.18` pelo winget, sem o pgAdmin e o StackBuilder, como serviço `postgresql-x64-18` na porta 5432. A senha temporária é trocada pela sua, como no MariaDB, e o banco fica com `listen_addresses = 'localhost'`.
+9. **Redis**: baixa o Memurai Developer 4.1.12 do site do fabricante, confere o SHA256 fixado no script e instala como serviço `Memurai` na porta 6379, sem abrir o firewall. O do winget (4.1.2) não é usado porque não tem a correção da [CVE-2025-49844](https://redis.io/blog/security-advisory-cve-2025-49844/). Instalar significa aceitar a licença dele: **só para desenvolvimento e teste, nunca em produção**. Ele também desliga sozinho depois de 10 dias seguidos ligado; reinicie o computador ou rode `Restart-Service Memurai` como administrador.
+10. **Python**: se não houver um `python.exe` de verdade (o de `WindowsApps` é só o atalho da Store), instala o `Python.Python.3.14` pelo winget, com o Python no PATH.
+11. **Claude Code**: se o comando `claude` não existir, baixa o instalador oficial (`claude.ai/install.ps1`), que confere o SHA256 do programa e instala em `%USERPROFILE%\.local\bin`. Avisa se faltar o Git.
+12. **Skills e regras**: copia `claude\skills\*` para `%USERPROFILE%\.claude\skills\` e grava o bloco de `claude\CLAUDE.md` no `%USERPROFILE%\.claude\CLAUDE.md`. Detalhes na [seção 9](#9-claude-code-com-skills-prontas).
+13. **T3 Code**: instala o `T3Tools.T3Code` pelo winget, que confere o SHA256 do instalador, e desliga as estatísticas de uso (variável de usuário `T3CODE_TELEMETRY_ENABLED=false`, só se ainda não existir). É a última etapa: se falhar, aparece um AVISO e o resto continua instalado. Depois, o próprio app se atualiza.
 
 **Onde as coisas ficam**
 
@@ -172,6 +181,8 @@ Se aparecer **ERRO** em vermelho, veja a [seção 12](#12-deu-problema-peça-aju
 | Node ativo (link do nvm) | `C:\nvm4w\nodejs\` |
 | Globais do pnpm | `%LOCALAPPDATA%\pnpm\bin\` |
 | MariaDB | `C:\Program Files\MariaDB 13.0\` (config em `data\my.ini`) |
+| PostgreSQL | `C:\Program Files\PostgreSQL\18\` (dados e config em `data\`) |
+| Redis (Memurai) | `C:\Program Files\Memurai\` (config em `memurai.conf`) |
 | Claude Code | `%USERPROFILE%\.local\bin\claude.exe` |
 | Skills e regras do Claude | `%USERPROFILE%\.claude\skills\` e `%USERPROFILE%\.claude\CLAUDE.md` |
 | Dados do T3 Code (projetos criados nele, conversas sem projeto) | `%USERPROFILE%\.t3\` |
@@ -186,12 +197,15 @@ Se aparecer **ERRO** em vermelho, veja a [seção 12](#12-deu-problema-peça-aju
 | `-PhpRoot` | `C:\php` | Pasta base do PHP |
 | `-ClaudeHome` | `%USERPROFILE%\.claude` | Onde ficam as skills e o `CLAUDE.md`. Use se a conta de administrador for outra pessoa e as skills precisarem ir para o seu usuário |
 | `-RemoveMsiNode` | desligado | Remove o Node antigo sem perguntar |
+| `-SkipPostgres` | desligado | Não instala o PostgreSQL |
+| `-SkipRedis` | desligado | Não instala o Redis (Memurai) |
 | `-SkipT3Code` | desligado | Não instala o T3 Code |
 | `-SkipLogins` | desligado | Não pergunta pelos logins do Claude, do GitHub e da Hostinger |
 
 Para rodar sem nenhuma pergunta (automação), use um PowerShell como admin:
 ```powershell
 $env:MARIADB_ROOT_PASSWORD = 'sua-senha'
+$env:POSTGRES_PASSWORD = 'outra-senha'
 .\setup-windows.ps1 -RemoveMsiNode
 ```
 </details>
@@ -228,15 +242,17 @@ Também funciona com `sudo bash setup-linux.sh`: o Node fica instalado para o se
 Por que não usar o PHP da distro: as distros aplicam a correção sem mudar o número da versão. Assim, o script não teria como provar que a versão instalada está corrigida.
 
 **Passos**
-1. **PHP**: instala cli, mysql, curl, mbstring, xml, zip, gd, intl e bcmath. Fixa `php` no ramo escolhido (`update-alternatives`) e confere a versão mínima corrigida.
+1. **PHP**: instala cli, mysql, curl, mbstring, xml, zip, gd, intl e bcmath (e pgsql, junto com o PostgreSQL). Fixa `php` no ramo escolhido (`update-alternatives`) e confere a versão mínima corrigida.
 2. **Mitigação extra**: cria o `99-dev-setup.ini` com `session.upload_progress.enabled = 0` em todas as pastas `conf.d` do PHP.
 3. **Composer**: instala em `/usr/local/bin/composer`, com SHA256 conferido.
 4. **MariaDB**: instala o `mariadb-server`, cria o `99-dev-setup.cnf` com `bind-address = 127.0.0.1` e ativa o serviço. Sem systemd (WSL antigo, container), ele avisa para iniciar à mão.
-5. **Node**: instala o nvm v0.40.8 no seu usuário e as versões 22, 24 e 26, com `nvm alias default 24`.
-6. **pnpm**: usa o instalador oficial `get.pnpm.io`, que confere a assinatura e roda `pnpm setup`. Esse comando grava o `PNPM_HOME` no `.bashrc`/`.zshrc`.
-7. **Python**: o pacote `python3` entra junto com as ferramentas básicas (curl, git etc.).
-8. **Claude Code e skills**: rodam no seu usuário, não no root. Se o `claude` não existir, usa o instalador oficial (`claude.ai/install.sh`), que confere o SHA256 e instala em `~/.local/bin`. Depois copia as skills para `~/.claude/skills/` e grava o bloco de regras no `~/.claude/CLAUDE.md` ([seção 9](#9-claude-code-com-skills-prontas)).
-9. **T3 Code**: lê a versão mais nova no `latest-linux.yml` da página oficial de releases, baixa o app e confere o SHA-512 dele antes de instalar. No Ubuntu/Debian, instala o pacote `.deb` (comando `t3code`). No Fedora/Alma/Rocky, instala o AppImage em `~/.local/bin/t3code`, com atalho no menu e a `fuse-libs`, de que ele precisa. Depois desliga as estatísticas de uso com `export T3CODE_TELEMETRY_ENABLED=false` no `~/.bashrc` (ou `~/.zshrc`), só se a variável ainda não estiver lá. Se algo falhar, só avisa.
+5. **PostgreSQL**: instala o da distro (no Alma/Rocky/RHEL 8 e 9, o módulo `postgresql:16`, porque o padrão é antigo). No `dnf`, também cria a pasta de dados, com senha (`scram-sha-256`) nas conexões por `127.0.0.1`. Já vem só local.
+6. **Redis**: `redis-server` no Ubuntu/Debian e `redis` no Alma/Rocky/RHEL 8 e 9 (módulos `redis:6` e `redis:7`). O Fedora e o Alma/Rocky/RHEL 10 trocaram o Redis pelo **Valkey**, compatível: o comando lá é `valkey-cli`. Já vem só local.
+7. **Node**: instala o nvm v0.40.8 no seu usuário e as versões 22, 24 e 26, com `nvm alias default 24`.
+8. **pnpm**: usa o instalador oficial `get.pnpm.io`, que confere a assinatura e roda `pnpm setup`. Esse comando grava o `PNPM_HOME` no `.bashrc`/`.zshrc`.
+9. **Python**: o pacote `python3` entra junto com as ferramentas básicas (curl, git etc.).
+10. **Claude Code e skills**: rodam no seu usuário, não no root. Se o `claude` não existir, usa o instalador oficial (`claude.ai/install.sh`), que confere o SHA256 e instala em `~/.local/bin`. Depois copia as skills para `~/.claude/skills/` e grava o bloco de regras no `~/.claude/CLAUDE.md` ([seção 9](#9-claude-code-com-skills-prontas)).
+11. **T3 Code**: lê a versão mais nova no `latest-linux.yml` da página oficial de releases, baixa o app e confere o SHA-512 dele antes de instalar. No Ubuntu/Debian, instala o pacote `.deb` (comando `t3code`). No Fedora/Alma/Rocky, instala o AppImage em `~/.local/bin/t3code`, com atalho no menu e a `fuse-libs`, de que ele precisa. Depois desliga as estatísticas de uso com `export T3CODE_TELEMETRY_ENABLED=false` no `~/.bashrc` (ou `~/.zshrc`), só se a variável ainda não estiver lá. Se algo falhar, só avisa.
 
 **Opções** (variáveis antes do comando)
 ```bash
@@ -244,6 +260,8 @@ PHP_BRANCH=8.5 bash setup-linux.sh       # outro ramo do PHP
 NODE_DEFAULT=26 bash setup-linux.sh      # outra versão padrão do Node
 NODE_MAJORS="22 24" bash setup-linux.sh  # instalar só algumas versões
 CLAUDE_HOME=/outra/pasta bash setup-linux.sh  # onde vão as skills (padrão: ~/.claude)
+SKIP_POSTGRES=1 bash setup-linux.sh      # não instala o PostgreSQL
+SKIP_REDIS=1 bash setup-linux.sh         # não instala o Redis
 SKIP_T3CODE=1 bash setup-linux.sh        # não instala o T3 Code
 SKIP_LOGINS=1 bash setup-linux.sh        # não pergunta pelos logins (Claude, GitHub, Hostinger)
 ```
@@ -270,6 +288,16 @@ Para o banco de dados:
 - Linux: `sudo mariadb`.
 
 Se abrir um prompt `MariaDB [(none)]>`, está funcionando. Digite `exit` para sair.
+
+Para o PostgreSQL (digite `\q` para sair):
+- Windows: `psql -U postgres` (pede a senha que você escolheu);
+- Linux: `sudo -u postgres psql`.
+
+Para o Redis, a resposta certa é `PONG`:
+- Windows: `memurai-cli ping`;
+- Linux: `redis-cli ping` (ou `valkey-cli ping` no Fedora e no Alma/Rocky 10).
+
+No PHP, a conexão com o Redis é pela biblioteca Predis (`composer require predis/predis`), que funciona igual no Windows e no Linux.
 
 Para o T3 Code: procure **T3 Code** no menu Iniciar (Windows) ou no menu de aplicativos (Linux). Se a janela abrir, está instalado. Como usar está na [seção 10](#10-t3-code-o-claude-numa-janela-com-projetos-e-conversas).
 
@@ -466,7 +494,7 @@ O que ainda é com você, no hPanel e guiado pelo Claude: num site PHP com banco
 
 | No seu computador | Na Hostinger |
 |---|---|
-| MariaDB local | MySQL do hPanel. A hospedagem comum só oferece MySQL; MongoDB e Redis só existem no VPS. |
+| MariaDB local | MySQL do hPanel. A hospedagem comum só oferece MySQL; PostgreSQL, MongoDB e Redis só existem no VPS. Se o site vai para a hospedagem comum, desenvolva com o MariaDB. |
 | Arquivo `pnpm-lock.yaml` no projeto | A Hostinger percebe que você usa pnpm por esse arquivo ([docs](https://www.hostinger.com/support/how-to-deploy-monorepos-with-npm-yarn-or-pnpm-on-hostinger/)). |
 | `"packageManager": "pnpm@12.15.0"` no `package.json` | Garante que a Hostinger use a mesma versão do pnpm. O setup mostra a linha certa no final. |
 | `"engines": { "node": "24.x" }` no `package.json` | A Hostinger escolhe a versão do Node por aqui (aceita 18, 20, 22 e 24). |
@@ -531,7 +559,7 @@ Depois disso, o `update-windows.bat` volta a funcionar com dois cliques. Para co
 2. Cole uma mensagem neste formato:
 
 ```text
-Estou usando o dev-setup (instala PHP, Node, pnpm e MariaDB para espelhar a Hostinger).
+Estou usando o dev-setup (instala PHP, Node, pnpm, MariaDB, PostgreSQL e Redis para espelhar a Hostinger).
 Sistema: Windows 11  (ou: Ubuntu 24.04)
 O que fiz: dei dois cliques no setup-windows.bat  (ou: rodei bash setup-linux.sh)
 O que apareceu:
@@ -573,17 +601,19 @@ Prefere janela em vez de terminal? No T3 Code, abra a pasta `dev-setup` como pro
 :: terminal COMO ADMINISTRADOR
 winget uninstall CoreyButler.NVMforWindows
 winget uninstall MariaDB.Server
+winget uninstall PostgreSQL.PostgreSQL.18
+winget uninstall "Memurai Developer"
 rmdir /s /q C:\php
 
 :: terminal NORMAL, sem admin (o pnpm e o T3 Code ficam só no seu usuário)
 rmdir /s /q "%LOCALAPPDATA%\pnpm"
 winget uninstall T3Tools.T3Code
 ```
-Depois, em "Editar as variáveis de ambiente do sistema", tire do PATH as entradas `C:\php\8.4`, `...\MariaDB 13.0\bin` e `%LOCALAPPDATA%\pnpm\bin`, e apague a variável `PNPM_HOME`.
+Depois, em "Editar as variáveis de ambiente do sistema", tire do PATH as entradas `C:\php\8.4`, `...\MariaDB 13.0\bin`, `...\PostgreSQL\18\bin` e `%LOCALAPPDATA%\pnpm\bin`, e apague a variável `PNPM_HOME`. Os dados do PostgreSQL continuam em `C:\Program Files\PostgreSQL\18\data`: apague essa pasta só se não precisar mais deles.
 
 **Linux** (Debian/Ubuntu, ramo 8.4)
 ```bash
-sudo apt remove 'php8.4-*' mariadb-server
+sudo apt remove 'php8.4-*' mariadb-server postgresql 'postgresql-*' redis-server
 sudo rm /usr/local/bin/composer
 rm -rf ~/.nvm "$PNPM_HOME"          # PNPM_HOME costuma ser ~/.local/share/pnpm
 # depois tire as linhas do nvm e do pnpm do ~/.bashrc (ou ~/.zshrc)
@@ -605,10 +635,10 @@ Os dados do T3 Code (projetos criados nele e conversas sem projeto) ficam em `~/
 
 **Em resumo:** o setup só baixa de fontes oficiais, confere que nada veio corrompido ou adulterado e deixa o banco fechado para a internet.
 
-- Os downloads são conferidos: SHA256 no PHP e no Composer, hash do winget nos pacotes do Windows e assinatura no instalador do pnpm.
+- Os downloads são conferidos: SHA256 no PHP, no Composer e no Memurai, hash do winget nos pacotes do Windows e assinatura no instalador do pnpm.
 - O PHP abaixo da versão corrigida é recusado, tanto antes de instalar quanto depois.
 - `session.upload_progress.enabled = 0` é a mitigação que o PHP recomendou em 23/10/2026 para a CVE-2026-115560, que ainda não tem versão corrigida.
-- O MariaDB só aceita conexões do próprio computador (`127.0.0.1`).
+- O MariaDB, o PostgreSQL e o Redis só aceitam conexões do próprio computador (`127.0.0.1`). O Redis fica sem senha, por isso não o abra para a rede.
 - O instalador oficial do Claude Code confere o SHA256 do programa antes de instalar.
 - O T3 Code vem da página oficial de releases do projeto: no Windows, o winget confere o SHA256; no Linux, o setup confere o SHA-512 publicado na mesma versão e recusa o arquivo se não bater. As estatísticas de uso que o app manda para os criadores ficam desligadas.
 - As skills são arquivos fixos (cópias de repositórios públicos e cinco escritas para o kit), sem nada baixado na hora. O que está na pasta `claude/` é exatamente o que vai para o seu computador.
@@ -626,7 +656,7 @@ Os dados do T3 Code (projetos criados nele e conversas sem projeto) ficam em `~/
 | **Admin / UAC / sudo** | Permissão de administrador. No Windows aparece uma janela pedindo "Sim"; no Linux, a sua senha. |
 | **PATH** | A lista de pastas onde o computador procura os programas. Por isso é preciso abrir um terminal novo depois de instalar. |
 | **Versão LTS** | Versão com suporte longo, a mais segura para usar no dia a dia. |
-| **Porta (3306)** | A "porta de entrada" do banco de dados. Só um programa pode usar cada porta por vez. |
+| **Porta (3306)** | A "porta de entrada" do banco de dados (3306 no MariaDB, 5432 no PostgreSQL, 6379 no Redis). Só um programa pode usar cada porta por vez. |
 | **Lockfile (`pnpm-lock.yaml`)** | A "nota fiscal" com as versões exatas das peças do projeto, para todo mundo instalar igual. |
 | **`.env`** | O arquivo com senhas e endereços que mudam entre o seu computador e a Hostinger. Nunca envie esse arquivo para o GitHub. |
 | **hPanel** | O painel de controle da Hostinger. |
